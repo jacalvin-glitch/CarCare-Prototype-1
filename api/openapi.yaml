@@ -1,0 +1,623 @@
+openapi: 3.0.0
+info:
+  title: CarCare API
+  description: API for the CarCare vehicle maintenance tracking application
+  version: 1.0.0
+  contact:
+    name: CarCare Team
+    email: support@carcare.example.com
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+paths:
+  /api/health:
+    get:
+      summary: Health check
+      description: Check if the API server is running
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: '2024-12-02T20:00:00.000Z'
+
+  /api/vehicles:
+    get:
+      summary: List all vehicles
+      description: Retrieve a list of all non-archived vehicles
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of results to return
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: List of vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create a new vehicle
+      description: Add a new vehicle to the system
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleCreate'
+            example:
+              garage_id: '660e8400-e29b-41d4-a716-446655440001'
+              display_label: 'My Honda Civic'
+              make: 'Honda'
+              model: 'Civic'
+              model_year: 2018
+              vin: '1HGEK8264JL012345'
+              license_plate: 'ABC 1234'
+              usage_type: 'personal'
+              estimated_daily_miles: 25.5
+      responses:
+        '201':
+          description: Vehicle created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/vehicles/{id}:
+    get:
+      summary: Get vehicle details
+      description: Retrieve detailed information about a specific vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Vehicle ID (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Vehicle details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '404':
+          description: Vehicle not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/mileage:
+    get:
+      summary: List mileage entries
+      description: Retrieve a list of mileage entries, optionally filtered by vehicle
+      parameters:
+        - name: vehicle_id
+          in: query
+          description: Filter by vehicle ID
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Maximum number of results to return
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: List of mileage entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MileageEntry'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create a mileage entry
+      description: Record a new odometer reading for a vehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MileageEntryCreate'
+            example:
+              vehicle_id: '990e8400-e29b-41d4-a716-446655440001'
+              entered_by: '550e8400-e29b-41d4-a716-446655440001'
+              odometer_miles: 45250
+              observed_at: '2024-12-02T20:00:00.000Z'
+              entry_source: 'owner'
+              comment: 'Regular update'
+      responses:
+        '201':
+          description: Mileage entry created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MileageEntry'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/service:
+    get:
+      summary: List service records
+      description: Retrieve a list of service records, optionally filtered by vehicle
+      parameters:
+        - name: vehicle_id
+          in: query
+          description: Filter by vehicle ID
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Maximum number of results to return
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: List of service records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceRecord'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create a service record
+      description: Log a completed service visit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRecordCreate'
+            example:
+              vehicle_id: '990e8400-e29b-41d4-a716-446655440001'
+              recorded_by: '550e8400-e29b-41d4-a716-446655440001'
+              shop_id: 'cc0e8400-e29b-41d4-a716-446655440001'
+              shop_name_snapshot: 'Chico Auto Care'
+              performed_on: '2024-12-02'
+              odometer_miles: 45250
+              total_cost: 55.00
+              currency: 'USD'
+              notes: 'Regular oil change'
+              items:
+                - service_type_id: '880e8400-e29b-41d4-a716-446655440001'
+                  description: 'Full synthetic oil change'
+                  item_cost: 55.00
+      responses:
+        '201':
+          description: Service record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRecord'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/shops:
+    get:
+      summary: List shops
+      description: Retrieve a list of shops with optional filtering and sorting
+      parameters:
+        - name: locality
+          in: query
+          description: Filter by locality (e.g., city, state)
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          description: Sort field (rating, price_low)
+          schema:
+            type: string
+            enum: [rating, price_low]
+            default: rating
+      responses:
+        '200':
+          description: List of shops
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Shop'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/shops/{id}:
+    get:
+      summary: Get shop details
+      description: Retrieve detailed information about a specific shop
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Shop ID (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Shop details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+        '404':
+          description: Shop not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Vehicle:
+      type: object
+      properties:
+        vehicle_id:
+          type: string
+          format: uuid
+        garage_id:
+          type: string
+          format: uuid
+        display_label:
+          type: string
+        make:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        model_year:
+          type: integer
+          nullable: true
+        vin:
+          type: string
+          nullable: true
+        license_plate:
+          type: string
+          nullable: true
+        usage_type:
+          type: string
+          enum: [personal, rental]
+        estimated_daily_miles:
+          type: number
+          format: decimal
+          nullable: true
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        Garage:
+          type: object
+          properties:
+            garage_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            garage_kind:
+              type: string
+
+    VehicleCreate:
+      type: object
+      required:
+        - garage_id
+        - display_label
+        - usage_type
+      properties:
+        garage_id:
+          type: string
+          format: uuid
+        display_label:
+          type: string
+        make:
+          type: string
+        model:
+          type: string
+        model_year:
+          type: integer
+        vin:
+          type: string
+        license_plate:
+          type: string
+        usage_type:
+          type: string
+          enum: [personal, rental]
+        estimated_daily_miles:
+          type: number
+          format: decimal
+
+    MileageEntry:
+      type: object
+      properties:
+        mileage_entry_id:
+          type: string
+          format: uuid
+        vehicle_id:
+          type: string
+          format: uuid
+        entered_by:
+          type: string
+          format: uuid
+        odometer_miles:
+          type: integer
+        observed_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+        entry_source:
+          type: string
+          enum: [owner, employee, correction]
+        comment:
+          type: string
+          nullable: true
+        Vehicle:
+          type: object
+        User:
+          type: object
+
+    MileageEntryCreate:
+      type: object
+      required:
+        - vehicle_id
+        - entered_by
+        - odometer_miles
+        - observed_at
+        - entry_source
+      properties:
+        vehicle_id:
+          type: string
+          format: uuid
+        entered_by:
+          type: string
+          format: uuid
+        odometer_miles:
+          type: integer
+          minimum: 0
+        observed_at:
+          type: string
+          format: date-time
+        entry_source:
+          type: string
+          enum: [owner, employee, correction]
+        comment:
+          type: string
+
+    ServiceRecord:
+      type: object
+      properties:
+        service_record_id:
+          type: string
+          format: uuid
+        vehicle_id:
+          type: string
+          format: uuid
+        recorded_by:
+          type: string
+          format: uuid
+        shop_id:
+          type: string
+          format: uuid
+          nullable: true
+        shop_name_snapshot:
+          type: string
+          nullable: true
+        performed_on:
+          type: string
+          format: date
+        odometer_miles:
+          type: integer
+          nullable: true
+        total_cost:
+          type: number
+          format: decimal
+          nullable: true
+        currency:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        Vehicle:
+          type: object
+        Shop:
+          type: object
+        ServiceItem:
+          type: array
+          items:
+            type: object
+
+    ServiceRecordCreate:
+      type: object
+      required:
+        - vehicle_id
+        - recorded_by
+        - performed_on
+        - currency
+      properties:
+        vehicle_id:
+          type: string
+          format: uuid
+        recorded_by:
+          type: string
+          format: uuid
+        shop_id:
+          type: string
+          format: uuid
+        shop_name_snapshot:
+          type: string
+        performed_on:
+          type: string
+          format: date
+        odometer_miles:
+          type: integer
+        total_cost:
+          type: number
+          format: decimal
+        currency:
+          type: string
+        notes:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              service_type_id:
+                type: string
+                format: uuid
+              description:
+                type: string
+              item_cost:
+                type: number
+                format: decimal
+
+    Shop:
+      type: object
+      properties:
+        shop_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        locality:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        website_url:
+          type: string
+          nullable: true
+        average_rating:
+          type: number
+          format: decimal
+          nullable: true
+        review_count:
+          type: integer
+          nullable: true
+        reviews_url:
+          type: string
+          nullable: true
+        source_url:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        ShopService:
+          type: array
+          items:
+            type: object
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
