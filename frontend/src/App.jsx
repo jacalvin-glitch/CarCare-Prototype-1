@@ -1,4 +1,18 @@
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+// HashRouter, not BrowserRouter, and deliberately.
+//
+// With BrowserRouter a static host must rewrite every unknown path to
+// index.html, or loading /vehicles directly returns the host's 404 - which it
+// did: https://preview-upjf--carcare-frontend.amplify.app/vehicles showed
+// "Not Found". That rewrite is set in the Amplify console, and this AWS
+// account's service control policy denies the Amplify API, so it cannot be
+// configured from the CLI either.
+//
+// HashRouter puts the route after a '#', so the server only ever serves
+// index.html and no path can 404. URLs read /#/vehicles instead of /vehicles.
+// If the rewrite rule ever gets added (source /<*>, target /index.html,
+// status 200), switch this import back to BrowserRouter and nothing else
+// needs to change.
+import { HashRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import Navigation from './components/Navigation';
 import ApiBanner from './components/ApiBanner';
