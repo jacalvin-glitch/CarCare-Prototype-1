@@ -1,27 +1,69 @@
-import { Link } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
+// Every screen in the site map is reachable from here, so there are no dead
+// ends. "Add Vehicle" only appears for owners - employees may log service and
+// mileage but may not register or archive vehicles.
 function Navigation() {
+  const { user, role, isOwner, isSignedIn, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const links = [
+    { to: '/', label: 'Home', end: true },
+    { to: '/vehicles', label: 'Vehicles' },
+    { to: '/mileage', label: 'Mileage' },
+    { to: '/maintenance', label: 'Maintenance & Service' },
+    { to: '/shops', label: 'Shops' },
+    { to: '/expenses', label: 'Expenses' }
+  ];
+
+  if (isOwner) links.push({ to: '/vehicles/add', label: 'Add Vehicle' });
+
   return (
     <nav style={navStyle}>
       <div style={containerStyle}>
-        <h1 style={logoStyle}>CarCare</h1>
+        <Link to="/" style={logoLinkStyle}>
+          <h1 style={logoStyle}>CarCare</h1>
+        </Link>
+
         <ul style={menuStyle}>
-          <li style={menuItemStyle}>
-            <Link to="/vehicles" style={linkStyle}>Vehicles</Link>
-          </li>
-          <li style={menuItemStyle}>
-            <Link to="/mileage" style={linkStyle}>Mileage</Link>
-          </li>
-          <li style={menuItemStyle}>
-            <Link to="/maintenance" style={linkStyle}>Maintenance & Service</Link>
-          </li>
-          <li style={menuItemStyle}>
-            <Link to="/shops" style={linkStyle}>Shops</Link>
-          </li>
-          <li style={menuItemStyle}>
-            <Link to="/expenses" style={linkStyle}>Expenses</Link>
-          </li>
+          {links.map((l) => (
+            <li key={l.to} style={menuItemStyle}>
+              <NavLink
+                to={l.to}
+                end={l.end}
+                style={({ isActive }) => (isActive ? activeLinkStyle : linkStyle)}
+              >
+                {l.label}
+              </NavLink>
+            </li>
+          ))}
         </ul>
+
+        <div style={sessionStyle}>
+          {isSignedIn ? (
+            <>
+              <span style={whoStyle}>
+                {user?.display_name}
+                <span style={roleBadgeStyle}>{role}</span>
+              </span>
+              <button
+                type="button"
+                style={sessionBtnStyle}
+                onClick={() => { signOut(); navigate('/'); }}
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <span style={whoStyle}>
+                <span style={anonBadgeStyle}>viewing as guest</span>
+              </span>
+              <Link to="/login" style={sessionBtnStyle}>Sign in</Link>
+            </>
+          )}
+        </div>
       </div>
     </nav>
   );
@@ -29,42 +71,71 @@ function Navigation() {
 
 const navStyle = {
   backgroundColor: '#2563eb',
-  padding: '1rem 0',
+  padding: '0.75rem 0',
   boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
 };
-
 const containerStyle = {
-  maxWidth: '1200px',
+  maxWidth: '1280px',
   margin: '0 auto',
   padding: '0 1rem',
   display: 'flex',
   justifyContent: 'space-between',
-  alignItems: 'center'
+  alignItems: 'center',
+  gap: '1rem',
+  flexWrap: 'wrap'
 };
-
-const logoStyle = {
-  color: 'white',
-  margin: 0,
-  fontSize: '1.5rem'
-};
-
+const logoLinkStyle = { textDecoration: 'none' };
+const logoStyle = { color: 'white', margin: 0, fontSize: '1.4rem' };
 const menuStyle = {
   display: 'flex',
   listStyle: 'none',
   margin: 0,
   padding: 0,
-  gap: '1.5rem'
+  gap: '1.1rem',
+  flexWrap: 'wrap'
 };
-
-const menuItemStyle = {
-  margin: 0
-};
-
+const menuItemStyle = { margin: 0 };
 const linkStyle = {
-  color: 'white',
+  color: 'rgba(255,255,255,0.88)',
   textDecoration: 'none',
-  fontSize: '1rem',
-  fontWeight: '500'
+  fontSize: '0.95rem',
+  fontWeight: 500,
+  paddingBottom: '2px',
+  borderBottom: '2px solid transparent'
+};
+const activeLinkStyle = {
+  ...linkStyle,
+  color: 'white',
+  borderBottom: '2px solid white'
+};
+const sessionStyle = { display: 'flex', alignItems: 'center', gap: '0.6rem' };
+const whoStyle = {
+  color: 'white',
+  fontSize: '0.9rem',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '0.4rem'
+};
+const badgeBase = {
+  fontSize: '0.7rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  padding: '0.15rem 0.45rem',
+  borderRadius: '999px'
+};
+const roleBadgeStyle = { ...badgeBase, background: 'rgba(255,255,255,0.22)', color: 'white' };
+const anonBadgeStyle = { ...badgeBase, background: 'rgba(255,255,255,0.18)', color: 'white' };
+const sessionBtnStyle = {
+  background: 'white',
+  color: '#1d4ed8',
+  border: 'none',
+  borderRadius: '6px',
+  padding: '0.4rem 0.8rem',
+  fontSize: '0.9rem',
+  fontWeight: 600,
+  cursor: 'pointer',
+  textDecoration: 'none',
+  font: 'inherit'
 };
 
 export default Navigation;

@@ -1,166 +1,126 @@
 import { Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { vehicles as mockVehicles } from '../data/mockData';
-import { getVehicles } from '../api';
-import { USE_API } from '../config';
+import { useState, useEffect, useCallback } from 'react';
+import { getVehicles, archiveVehicle } from '../api';
+import { useAuth } from '../context/AuthContext';
+import * as s from '../styles';
 
+// LIVE DATA PAGE 1.
+// Reads Vehicle (joined to Garage) from Supabase through the API. The API
+// scopes the list to the signed-in user's garages, so what appears here
+// changes with who you are. Owners additionally get archive controls.
 function Vehicles() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const { isSignedIn, isOwner, role, user } = useAuth();
 
-  useEffect(() => {
-    const fetchVehicles = async () => {
-      try {
-        if (USE_API) {
-          const data = await getVehicles();
-          setVehicles(data);
-        } else {
-          setVehicles(mockVehicles);
-        }
-        setLoading(false);
-      } catch (err) {
-        console.error('Error fetching vehicles:', err);
-        setError('Failed to load vehicles. Using mock data.');
-        setVehicles(mockVehicles);
-        setLoading(false);
-      }
-    };
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getVehicles(showArchived ? { include_archived: 'true' } : {});
+      setVehicles(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message);
+      setVehicles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [showArchived]);
 
-    fetchVehicles();
-  }, []);
+  useEffect(() => { load(); }, [load, user?.user_id]);
 
-  if (loading) {
-    return (
-      <div style={pageStyle}>
-        <h1 style={titleStyle}>Vehicles</h1>
-        <p style={subtitleStyle}>Loading...</p>
-      </div>
-    );
-  }
+  const toggleArchive = async (vehicle) => {
+    setBusyId(vehicle.vehicle_id);
+    try {
+      await archiveVehicle(vehicle.vehicle_id, Boolean(vehicle.archived_at));
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
-    <div style={pageStyle}>
-      <div style={headerStyle}>
-        <h1 style={titleStyle}>Vehicles</h1>
-        {error && <p style={errorStyle}>{error}</p>}
-        <Link to="/vehicles/add" style={buttonStyle}>+ Add Vehicle</Link>
+    <div style={s.page}>
+      <div style={s.header}>
+        <div>
+          <h1 style={s.title}>Vehicles</h1>
+          <p style={s.lede}>
+            {isSignedIn
+              ? `Showing vehicles in the garages ${user?.display_name} belongs to, as a ${role}.`
+              : 'Showing the full public demo data set. Sign in as a demo user to see a single garage.'}
+          </p>
+        </div>
+        {isOwner && <Link to="/vehicles/add" style={s.button}>+ Add Vehicle</Link>}
       </div>
 
-      <div style={vehicleListStyle}>
-        {vehicles.map((vehicle) => (
-          <div key={vehicle.vehicle_id} style={cardStyle}>
-            <h2 style={vehicleTitleStyle}>{vehicle.display_label}</h2>
-            <p style={vehicleTextStyle}>
-              {vehicle.make} {vehicle.model} ({vehicle.model_year})
+      {error && (
+        <div style={s.errorBox}>
+          <strong>Could not load vehicles.</strong>
+          <p style={{ margin: '0.4rem 0 0' }}>{error}</p>
+        </div>
+      )}
+
+      <label style={{ ...s.muted, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', marginBottom: '1rem' }}>
+        <input
+          type="checkbox"
+          checked={showArchived}
+          onChange={(e) => setShowArchived(e.target.checked)}
+        />
+        Include archived vehicles
+      </label>
+
+      {loading && <p style={s.muted}>Loading vehicles from Supabase...</p>}
+
+      {!loading && !error && vehicles.length === 0 && (
+        <div style={s.emptyBox}>
+          <p style={{ margin: 0 }}>
+            No vehicles in your garages yet.
+            {isOwner && ' Use "Add Vehicle" to register one.'}
+          </p>
+        </div>
+      )}
+
+      <div style={s.grid}>
+        {vehicles.map((v) => (
+          <div key={v.vehicle_id} style={{ ...s.card, opacity: v.archived_at ? 0.65 : 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <h2 style={s.cardTitle}>{v.display_label}</h2>
+              {v.archived_at
+                ? <span style={s.badgeGray}>archived</span>
+                : <span style={v.usage_type === 'rental' ? s.badgeGreen : s.badge}>{v.usage_type}</span>}
+            </div>
+            <p style={s.row}>{v.model_year} {v.make} {v.model}</p>
+            {v.Garage && <p style={s.row}>Garage: {v.Garage.name}</p>}
+            <p style={s.row}>VIN: {v.vin || '--'}</p>
+            <p style={s.row}>Plate: {v.license_plate || '--'}</p>
+            <p style={s.row}>
+              Estimated use: {v.estimated_daily_miles ? `${v.estimated_daily_miles} miles/day` : '--'}
             </p>
-            <p style={vehicleTextStyle}>VIN: {vehicle.vin}</p>
-            <p style={vehicleTextStyle}>License: {vehicle.license_plate}</p>
-            <p style={vehicleTextStyle}>
-              Type: <span style={badgeStyle}>{vehicle.usage_type}</span>
-            </p>
-            <p style={vehicleTextStyle}>
-              Current Mileage: {vehicle.current_mileage?.toLocaleString() || 'N/A'} miles
-            </p>
-            <p style={vehicleTextStyle}>
-              Daily Estimate: {vehicle.estimated_daily_miles} miles/day
-            </p>
-            <Link to={`/vehicles/${vehicle.vehicle_id}`} style={detailLinkStyle}>
-              View Details →
-            </Link>
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginTop: '0.9rem', flexWrap: 'wrap' }}>
+              <Link to={`/vehicles/${v.vehicle_id}`} style={s.link}>View details &rarr;</Link>
+              {isOwner && (
+                <button
+                  type="button"
+                  style={v.archived_at ? s.buttonSecondary : s.buttonDanger}
+                  disabled={busyId === v.vehicle_id}
+                  onClick={() => toggleArchive(v)}
+                >
+                  {busyId === v.vehicle_id
+                    ? 'Working...'
+                    : (v.archived_at ? 'Restore' : 'Archive')}
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>
     </div>
   );
 }
-
-const pageStyle = {
-  padding: '2rem',
-  maxWidth: '1200px',
-  margin: '0 auto'
-};
-
-const subtitleStyle = {
-  fontSize: '1rem',
-  color: '#64748b'
-};
-
-const errorStyle = {
-  color: '#dc2626',
-  backgroundColor: '#fee2e2',
-  padding: '0.5rem 1rem',
-  borderRadius: '4px',
-  marginRight: '1rem'
-};
-
-const headerStyle = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  marginBottom: '2rem'
-};
-
-const titleStyle = {
-  fontSize: '2rem',
-  margin: 0,
-  color: '#1e293b'
-};
-
-const buttonStyle = {
-  backgroundColor: '#2563eb',
-  color: 'white',
-  padding: '0.75rem 1.5rem',
-  borderRadius: '6px',
-  textDecoration: 'none',
-  fontWeight: '500',
-  border: 'none',
-  cursor: 'pointer'
-};
-
-const vehicleListStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-  gap: '1.5rem'
-};
-
-const cardStyle = {
-  backgroundColor: 'white',
-  padding: '1.5rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const vehicleTitleStyle = {
-  fontSize: '1.25rem',
-  marginBottom: '0.5rem',
-  color: '#1e293b',
-  margin: 0
-};
-
-const vehicleTextStyle = {
-  fontSize: '0.95rem',
-  color: '#64748b',
-  marginBottom: '0.25rem',
-  margin: '0.25rem 0'
-};
-
-const badgeStyle = {
-  backgroundColor: '#dbeafe',
-  color: '#1e40af',
-  padding: '0.25rem 0.5rem',
-  borderRadius: '4px',
-  fontSize: '0.85rem',
-  fontWeight: '500'
-};
-
-const detailLinkStyle = {
-  display: 'inline-block',
-  marginTop: '1rem',
-  color: '#2563eb',
-  textDecoration: 'none',
-  fontWeight: '500'
-};
 
 export default Vehicles;

@@ -1,3 +1,11 @@
+# Serverless Framework config.
+#
+# NOTE: this account's AWS organization denies CloudFormation, which Serverless
+# Framework requires, so `serverless deploy` fails here. Use ../deploy/deploy-lambda.sh
+# instead — it deploys straight to Lambda without CloudFormation. This file is kept
+# for local offline development and in case the org policy is lifted.
+#
+# Secrets come from the environment, never from this file. See .env.example.
 org: jacalvin
 app: carcare-app
 service: carcare-api
@@ -7,13 +15,8 @@ provider:
   runtime: nodejs20.x
   region: us-east-1
   environment:
-    SUPABASE_URL: ${param:SUPABASE_URL}
-    SUPABASE_SERVICE_ROLE_KEY: ${param:SUPABASE_SERVICE_ROLE_KEY}
-
-params:
-  default:
-    SUPABASE_URL: "https://krkrgyfsntdhyeqfduwo.supabase.co"
-    SUPABASE_SERVICE_ROLE_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA"
+    SUPABASE_URL: ${env:SUPABASE_URL}
+    SUPABASE_SERVICE_ROLE_KEY: ${env:SUPABASE_SERVICE_ROLE_KEY}
 
 functions:
   api:

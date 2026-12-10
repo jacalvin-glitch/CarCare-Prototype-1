@@ -1,342 +1,167 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { createVehicle } from '../api';
-import { USE_API } from '../config';
+import { useAuth } from '../context/AuthContext';
+import * as s from '../styles';
 
+// Owner-only. The Level 3 spec made year, make, model and current mileage
+// required, so those are enforced here and again in the API.
 function AddVehicle() {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    display_label: '',
-    make: '',
-    model: '',
-    model_year: '',
-    current_mileage: '',
-    vin: '',
-    license_plate: '',
-    usage_type: 'personal',
+  const { isOwner, garages, checking, isSignedIn } = useAuth();
+  const [form, setForm] = useState({
+    garage_id: '', display_label: '', make: '', model: '', model_year: '',
+    current_mileage: '', vin: '', license_plate: '', usage_type: 'personal',
     estimated_daily_miles: ''
   });
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const [errors, setErrors] = useState({});
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    // Clear error for this field when user starts typing
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
+  // Default to the first garage the user actually owns.
+  useEffect(() => {
+    const owned = garages.filter((g) => g.role === 'owner');
+    if (owned.length && !form.garage_id) {
+      setForm((f) => ({ ...f, garage_id: owned[0].garage_id }));
     }
-  };
+  }, [garages, form.garage_id]);
 
-  const validate = () => {
-    const newErrors = {};
+  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-    if (!formData.display_label.trim()) {
-      newErrors.display_label = 'Display label is required';
-    }
-
-    // Level 3: Make, model, year, and current mileage are now required
-    if (!formData.make.trim()) {
-      newErrors.make = 'Make is required';
-    }
-
-    if (!formData.model.trim()) {
-      newErrors.model = 'Model is required';
-    }
-
-    if (!formData.model_year) {
-      newErrors.model_year = 'Year is required';
-    } else if (formData.model_year < 1900 || formData.model_year > new Date().getFullYear() + 1) {
-      newErrors.model_year = 'Please enter a valid year';
-    }
-
-    if (!formData.current_mileage) {
-      newErrors.current_mileage = 'Current odometer mileage is required';
-    } else if (formData.current_mileage < 0) {
-      newErrors.current_mileage = 'Mileage cannot be negative';
-    }
-
-    if (formData.estimated_daily_miles && formData.estimated_daily_miles < 0) {
-      newErrors.estimated_daily_miles = 'Daily miles cannot be negative';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    setError(null);
 
-    if (validate()) {
-      try {
-        if (USE_API) {
-          // Convert form data to API format
-          const vehicleData = {
-            garage_id: '660e8400-e29b-41d4-a716-446655440001', // Default garage ID from seed data
-            display_label: formData.display_label,
-            make: formData.make || null,
-            model: formData.model || null,
-            model_year: formData.model_year ? parseInt(formData.model_year) : null,
-            vin: formData.vin || null,
-            license_plate: formData.license_plate || null,
-            usage_type: formData.usage_type,
-            estimated_daily_miles: formData.estimated_daily_miles ? parseFloat(formData.estimated_daily_miles) : null
-          };
+    const required = [
+      ['garage_id', 'Garage'], ['display_label', 'Vehicle name'], ['make', 'Make'],
+      ['model', 'Model'], ['model_year', 'Year'], ['current_mileage', 'Current mileage']
+    ];
+    for (const [key, label] of required) {
+      if (!form[key]) return setError(`${label} is required.`);
+    }
+    const year = Number(form.model_year);
+    if (year < 1900 || year > new Date().getFullYear() + 2) {
+      return setError('Enter a plausible model year.');
+    }
 
-          await createVehicle(vehicleData);
-          alert('Vehicle added successfully!');
-        } else {
-          console.log('Submitting vehicle:', formData);
-          alert('Vehicle added successfully! (This is a demo with mock data)');
-        }
-        navigate('/vehicles');
-      } catch (error) {
-        console.error('Error creating vehicle:', error);
-        alert('Failed to add vehicle. Please try again.');
-      }
+    setSaving(true);
+    try {
+      const created = await createVehicle({
+        garage_id: form.garage_id,
+        display_label: form.display_label,
+        make: form.make,
+        model: form.model,
+        model_year: year,
+        current_mileage: Number(form.current_mileage),
+        vin: form.vin || null,
+        license_plate: form.license_plate || null,
+        usage_type: form.usage_type,
+        estimated_daily_miles: form.estimated_daily_miles ? Number(form.estimated_daily_miles) : null
+      });
+      navigate(`/vehicles/${created.vehicle_id}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
+
+  if (checking) {
+    return <div style={s.page}><p style={s.muted}>Checking your permissions...</p></div>;
+  }
+
+  if (!isOwner) {
+    return (
+      <div style={s.page}>
+        <h1 style={s.title}>Add a vehicle</h1>
+        <div style={{ ...s.infoBox, marginTop: '1.25rem' }}>
+          {isSignedIn
+            ? 'Only garage owners can register a vehicle. You are signed in as an employee, which can log service and mileage instead.'
+            : 'Sign in as a garage owner to register a vehicle.'}
+          {' '}
+          <Link to={isSignedIn ? '/service' : '/login'} style={s.link}>
+            {isSignedIn ? 'Go to service logging' : 'Go to sign in'} &rarr;
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const ownedGarages = garages.filter((g) => g.role === 'owner');
 
   return (
-    <div style={pageStyle}>
-      <h1 style={titleStyle}>Add Vehicle</h1>
-      <p style={subtitleStyle}>Enter vehicle details (VIN and other fields can be added later)</p>
+    <div style={s.page}>
+      <h1 style={s.title}>Add a vehicle</h1>
+      <p style={s.lede}>Fields marked * are required.</p>
 
-      <form onSubmit={handleSubmit} style={formStyle}>
-        <div style={formGroupStyle}>
-          <label style={labelStyle}>
-            Display Label <span style={requiredStyle}>*</span>
-          </label>
-          <input
-            type="text"
-            name="display_label"
-            value={formData.display_label}
-            onChange={handleChange}
-            style={inputStyle}
-            placeholder="e.g., My Honda Civic"
-          />
-          {errors.display_label && <span style={errorStyle}>{errors.display_label}</span>}
-        </div>
+      {error && <div style={{ ...s.errorBox, marginTop: '1.25rem' }}>{error}</div>}
 
-        <div style={formRowStyle}>
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>Make</label>
-            <input
-              type="text"
-              name="make"
-              value={formData.make}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., Honda"
-            />
+      <form onSubmit={submit} style={{ ...s.card, marginTop: '1.5rem', maxWidth: '760px' }}>
+        <div style={s.formGrid}>
+          <div style={s.field}>
+            <label style={s.label} htmlFor="garage_id">Garage *</label>
+            <select id="garage_id" name="garage_id" style={s.input} value={form.garage_id} onChange={change}>
+              {ownedGarages.map((g) => (
+                <option key={g.garage_id} value={g.garage_id}>{g.name}</option>
+              ))}
+            </select>
           </div>
-
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>Model</label>
-            <input
-              type="text"
-              name="model"
-              value={formData.model}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., Civic"
-            />
+          <div style={s.field}>
+            <label style={s.label} htmlFor="display_label">Vehicle name *</label>
+            <input id="display_label" name="display_label" style={s.input}
+              value={form.display_label} onChange={change} placeholder="e.g. My Honda Civic" />
           </div>
-        </div>
-
-        <div style={formRowStyle}>
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>Year <span style={requiredStyle}>*</span></label>
-            <input
-              type="number"
-              name="model_year"
-              value={formData.model_year}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., 2018"
-              min="1900"
-              max={new Date().getFullYear() + 1}
-            />
-            {errors.model_year && <span style={errorStyle}>{errors.model_year}</span>}
+          <div style={s.field}>
+            <label style={s.label} htmlFor="model_year">Year *</label>
+            <input id="model_year" name="model_year" type="number" style={s.input}
+              value={form.model_year} onChange={change} placeholder="2018" />
           </div>
-
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>Current Odometer Mileage <span style={requiredStyle}>*</span></label>
-            <input
-              type="number"
-              name="current_mileage"
-              value={formData.current_mileage}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., 45000"
-              min="0"
-              step="1"
-            />
-            {errors.current_mileage && <span style={errorStyle}>{errors.current_mileage}</span>}
+          <div style={s.field}>
+            <label style={s.label} htmlFor="make">Make *</label>
+            <input id="make" name="make" style={s.input} value={form.make} onChange={change} placeholder="Honda" />
           </div>
-
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>VIN (optional)</label>
-            <input
-              type="text"
-              name="vin"
-              value={formData.vin}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., 1HGEK8264JL012345"
-            />
+          <div style={s.field}>
+            <label style={s.label} htmlFor="model">Model *</label>
+            <input id="model" name="model" style={s.input} value={form.model} onChange={change} placeholder="Civic" />
           </div>
-        </div>
-
-        <div style={formRowStyle}>
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>License Plate</label>
-            <input
-              type="text"
-              name="license_plate"
-              value={formData.license_plate}
-              onChange={handleChange}
-              style={inputStyle}
-              placeholder="e.g., ABC 1234"
-            />
+          <div style={s.field}>
+            <label style={s.label} htmlFor="current_mileage">Current mileage *</label>
+            <input id="current_mileage" name="current_mileage" type="number" min="0" style={s.input}
+              value={form.current_mileage} onChange={change} placeholder="45250" />
           </div>
-
-          <div style={formGroupStyle}>
-            <label style={labelStyle}>Usage Type</label>
-            <select
-              name="usage_type"
-              value={formData.usage_type}
-              onChange={handleChange}
-              style={inputStyle}
-            >
+          <div style={s.field}>
+            <label style={s.label} htmlFor="usage_type">Usage type *</label>
+            <select id="usage_type" name="usage_type" style={s.input} value={form.usage_type} onChange={change}>
               <option value="personal">Personal</option>
               <option value="rental">Rental</option>
             </select>
           </div>
+          <div style={s.field}>
+            <label style={s.label} htmlFor="vin">VIN</label>
+            <input id="vin" name="vin" style={s.input} value={form.vin} onChange={change} />
+          </div>
+          <div style={s.field}>
+            <label style={s.label} htmlFor="license_plate">License plate</label>
+            <input id="license_plate" name="license_plate" style={s.input} value={form.license_plate} onChange={change} />
+          </div>
+          <div style={s.field}>
+            <label style={s.label} htmlFor="estimated_daily_miles">Estimated miles/day</label>
+            <input id="estimated_daily_miles" name="estimated_daily_miles" type="number" step="0.1" min="0"
+              style={s.input} value={form.estimated_daily_miles} onChange={change} placeholder="25.5" />
+          </div>
         </div>
-
-        <div style={formGroupStyle}>
-          <label style={labelStyle}>Estimated Daily Miles</label>
-          <input
-            type="number"
-            name="estimated_daily_miles"
-            value={formData.estimated_daily_miles}
-            onChange={handleChange}
-            style={inputStyle}
-            placeholder="e.g., 25"
-            step="0.1"
-            min="0"
-          />
-          {errors.estimated_daily_miles && <span style={errorStyle}>{errors.estimated_daily_miles}</span>}
-        </div>
-
-        <div style={buttonGroupStyle}>
-          <button type="submit" style={submitButtonStyle}>Add Vehicle</button>
-          <button type="button" onClick={() => navigate('/vehicles')} style={cancelButtonStyle}>
-            Cancel
+        <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
+          <button type="submit" style={s.button} disabled={saving}>
+            {saving ? 'Saving...' : 'Register vehicle'}
           </button>
+          <Link to="/vehicles" style={s.buttonSecondary}>Cancel</Link>
         </div>
+        <p style={{ ...s.muted, marginTop: '0.75rem' }}>
+          The current mileage you enter is stored as the vehicle&apos;s opening
+          odometer reading, which the maintenance projections build on.
+        </p>
       </form>
     </div>
   );
 }
-
-const pageStyle = {
-  padding: '2rem',
-  maxWidth: '800px',
-  margin: '0 auto'
-};
-
-const titleStyle = {
-  fontSize: '2rem',
-  marginBottom: '0.5rem',
-  color: '#1e293b'
-};
-
-const subtitleStyle = {
-  fontSize: '1rem',
-  color: '#64748b',
-  marginBottom: '2rem'
-};
-
-const formStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const formGroupStyle = {
-  marginBottom: '1.5rem'
-};
-
-const formRowStyle = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: '1rem'
-};
-
-const labelStyle = {
-  display: 'block',
-  marginBottom: '0.5rem',
-  fontSize: '0.95rem',
-  fontWeight: '500',
-  color: '#374151'
-};
-
-const requiredStyle = {
-  color: '#dc2626'
-};
-
-const inputStyle = {
-  width: '100%',
-  padding: '0.75rem',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  boxSizing: 'border-box'
-};
-
-const errorStyle = {
-  display: 'block',
-  marginTop: '0.25rem',
-  fontSize: '0.85rem',
-  color: '#dc2626'
-};
-
-const buttonGroupStyle = {
-  display: 'flex',
-  gap: '1rem',
-  marginTop: '2rem'
-};
-
-const submitButtonStyle = {
-  backgroundColor: '#2563eb',
-  color: 'white',
-  padding: '0.75rem 2rem',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  fontWeight: '500',
-  border: 'none',
-  cursor: 'pointer'
-};
-
-const cancelButtonStyle = {
-  backgroundColor: '#6b7280',
-  color: 'white',
-  padding: '0.75rem 2rem',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  fontWeight: '500',
-  border: 'none',
-  cursor: 'pointer'
-};
 
 export default AddVehicle;

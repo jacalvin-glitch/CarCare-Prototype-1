@@ -1,218 +1,194 @@
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { vehicles, mileageEntries, serviceRecords } from '../data/mockData';
+import { getVehicle, getMileageEntries, getServiceRecords, getMaintenance } from '../api';
+import * as s from '../styles';
 
+// Single vehicle, with its live mileage log, service history and projected
+// maintenance pulled together.
 function VehicleDetail() {
   const { id } = useParams();
-  const vehicle = vehicles.find(v => v.vehicle_id === id);
-  const vehicleMileage = mileageEntries.filter(m => m.vehicle_id === id);
-  const vehicleServices = serviceRecords.filter(s => s.vehicle_id === id);
+  const [vehicle, setVehicle] = useState(null);
+  const [mileage, setMileage] = useState([]);
+  const [service, setService] = useState([]);
+  const [maintenance, setMaintenance] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  if (!vehicle) {
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    getVehicle(id)
+      .then(async (v) => {
+        if (cancelled) return;
+        setVehicle(v);
+        const [m, sv, mt] = await Promise.allSettled([
+          getMileageEntries(id), getServiceRecords(id), getMaintenance({ vehicle_id: id })
+        ]);
+        if (cancelled) return;
+        if (m.status === 'fulfilled' && Array.isArray(m.value)) setMileage(m.value);
+        if (sv.status === 'fulfilled' && Array.isArray(sv.value)) setService(sv.value);
+        if (mt.status === 'fulfilled' && Array.isArray(mt.value)) setMaintenance(mt.value);
+      })
+      .catch((err) => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, [id]);
+
+  if (loading) return <div style={s.page}><p style={s.muted}>Loading vehicle...</p></div>;
+
+  if (error) {
     return (
-      <div style={pageStyle}>
-        <h1 style={titleStyle}>Vehicle Not Found</h1>
-        <Link to="/vehicles" style={linkStyle}>← Back to Vehicles</Link>
+      <div style={s.page}>
+        <div style={s.errorBox}>
+          <strong>Could not load that vehicle.</strong>
+          <p style={{ margin: '0.4rem 0 0' }}>{error}</p>
+        </div>
+        <Link to="/vehicles" style={s.link}>&larr; Back to vehicles</Link>
       </div>
     );
   }
 
+  if (!vehicle) return null;
+
+  const totalSpend = service.reduce((sum, r) => sum + (Number(r.total_cost) || 0), 0);
+
   return (
-    <div style={pageStyle}>
-      <Link to="/vehicles" style={backLinkStyle}>← Back to Vehicles</Link>
+    <div style={s.page}>
+      <Link to="/vehicles" style={s.link}>&larr; Back to vehicles</Link>
 
-      <h1 style={titleStyle}>{vehicle.display_label}</h1>
-
-      <div style={infoGridStyle}>
-        <div style={infoCardStyle}>
-          <h2 style={sectionTitleStyle}>Vehicle Information</h2>
-          <p style={infoTextStyle}><strong>Make:</strong> {vehicle.make}</p>
-          <p style={infoTextStyle}><strong>Model:</strong> {vehicle.model}</p>
-          <p style={infoTextStyle}><strong>Year:</strong> {vehicle.model_year}</p>
-          <p style={infoTextStyle}><strong>VIN:</strong> {vehicle.vin}</p>
-          <p style={infoTextStyle}><strong>License Plate:</strong> {vehicle.license_plate}</p>
-          <p style={infoTextStyle}>
-            <strong>Type:</strong> <span style={badgeStyle}>{vehicle.usage_type}</span>
-          </p>
-          <p style={infoTextStyle}>
-            <strong>Current Mileage:</strong> {vehicle.current_mileage?.toLocaleString() || 'N/A'} miles
-          </p>
-          <p style={infoTextStyle}>
-            <strong>Daily Estimate:</strong> {vehicle.estimated_daily_miles} miles/day
+      <div style={{ ...s.header, marginTop: '1rem' }}>
+        <div>
+          <h1 style={s.title}>{vehicle.display_label}</h1>
+          <p style={s.lede}>
+            {vehicle.model_year} {vehicle.make} {vehicle.model}
+            {vehicle.Garage ? ` -- ${vehicle.Garage.name}` : ''}
           </p>
         </div>
+        {vehicle.archived_at
+          ? <span style={s.badgeGray}>archived</span>
+          : <span style={vehicle.usage_type === 'rental' ? s.badgeGreen : s.badge}>{vehicle.usage_type}</span>}
+      </div>
 
-        <div style={infoCardStyle}>
-          <h2 style={sectionTitleStyle}>Recent Mileage Entries</h2>
-          {vehicleMileage.length > 0 ? (
-            vehicleMileage.map((entry) => (
-              <div key={entry.mileage_entry_id} style={entryStyle}>
-                <p style={entryTextStyle}>
-                  <strong>{entry.odometer_miles.toLocaleString()} miles</strong>
-                </p>
-                <p style={entryDateStyle}>
-                  {new Date(entry.observed_at).toLocaleDateString()}
-                </p>
-                <p style={entrySourceStyle}>Source: {entry.entry_source}</p>
-                {entry.comment && <p style={entryCommentStyle}>Note: {entry.comment}</p>}
-              </div>
-            ))
-          ) : (
-            <p style={noDataStyle}>No mileage entries recorded</p>
-          )}
+      <div style={{ ...s.grid, marginBottom: '2rem' }}>
+        <div style={s.card}>
+          <h2 style={s.cardTitle}>Current mileage</h2>
+          <p style={{ fontSize: '2rem', margin: 0, color: '#1e293b' }}>
+            {vehicle.current_mileage != null ? vehicle.current_mileage.toLocaleString() : '--'}
+          </p>
+          <p style={s.muted}>
+            {vehicle.current_mileage_observed_at
+              ? `as of ${new Date(vehicle.current_mileage_observed_at).toLocaleDateString()}`
+              : 'no reading recorded'}
+          </p>
         </div>
-
-        <div style={infoCardStyle}>
-          <h2 style={sectionTitleStyle}>Service History</h2>
-          {vehicleServices.length > 0 ? (
-            vehicleServices.map((service) => (
-              <div key={service.service_record_id} style={entryStyle}>
-                <p style={entryTextStyle}>
-                  <strong>{service.shop_name}</strong>
-                </p>
-                <p style={entryDateStyle}>
-                  {new Date(service.performed_on).toLocaleDateString()}
-                </p>
-                <p style={entryCostStyle}>
-                  ${service.total_cost?.toFixed(2) || 'N/A'}
-                </p>
-                {service.notes && <p style={entryCommentStyle}>{service.notes}</p>}
-              </div>
-            ))
-          ) : (
-            <p style={noDataStyle}>No service records</p>
-          )}
+        <div style={s.card}>
+          <h2 style={s.cardTitle}>Identification</h2>
+          <p style={s.row}>VIN: {vehicle.vin || '--'}</p>
+          <p style={s.row}>Plate: {vehicle.license_plate || '--'}</p>
+          <p style={s.row}>
+            Estimated use: {vehicle.estimated_daily_miles ? `${vehicle.estimated_daily_miles} mi/day` : '--'}
+          </p>
+        </div>
+        <div style={s.card}>
+          <h2 style={s.cardTitle}>Spend to date</h2>
+          <p style={{ fontSize: '2rem', margin: 0, color: '#1e293b' }}>${totalSpend.toFixed(2)}</p>
+          <p style={s.muted}>across {service.length} service record{service.length === 1 ? '' : 's'}</p>
         </div>
       </div>
 
-      <div style={actionButtonsStyle}>
-        <Link to="/mileage" style={actionButtonStyle}>Record Mileage</Link>
-        <Link to="/service" style={actionButtonStyle}>Log Service</Link>
-      </div>
+      <h2 style={{ ...s.cardTitle, fontSize: '1.3rem' }}>Maintenance outlook</h2>
+      {maintenance.length === 0
+        ? <div style={{ ...s.emptyBox, marginBottom: '2rem' }}><p style={{ margin: 0 }}>No maintenance rules for this vehicle.</p></div>
+        : (
+          <table style={{ ...s.table, marginBottom: '2rem' }}>
+            <thead>
+              <tr>
+                <th style={s.th}>Service</th><th style={s.th}>Status</th>
+                <th style={s.th}>Due at</th><th style={s.th}>Remaining</th>
+              </tr>
+            </thead>
+            <tbody>
+              {maintenance.map((m) => (
+                <tr key={m.maintenance_rule_id}>
+                  <td style={s.td}>{m.service_type?.name}</td>
+                  <td style={s.td}>
+                    <span style={m.status === 'overdue' ? s.badgeRed : (m.status === 'due_soon' ? s.badgeAmber : s.badgeGreen)}>
+                      {m.status.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td style={s.td}>
+                    {m.due_miles != null ? `${m.due_miles.toLocaleString()} mi` : '--'}
+                    {m.due_date && <div style={s.muted}>or {m.due_date}</div>}
+                  </td>
+                  <td style={s.td}>
+                    {m.miles_remaining != null ? `${m.miles_remaining.toLocaleString()} mi` : '--'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+      <h2 style={{ ...s.cardTitle, fontSize: '1.3rem' }}>Service history</h2>
+      {service.length === 0
+        ? <div style={{ ...s.emptyBox, marginBottom: '2rem' }}><p style={{ margin: 0 }}>No service recorded yet.</p></div>
+        : (
+          <table style={{ ...s.table, marginBottom: '2rem' }}>
+            <thead>
+              <tr>
+                <th style={s.th}>Date</th><th style={s.th}>Work</th>
+                <th style={s.th}>Shop</th><th style={s.th}>Odometer</th><th style={s.th}>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {service.map((r) => (
+                <tr key={r.service_record_id}>
+                  <td style={s.td}>{r.performed_on}</td>
+                  <td style={s.td}>
+                    {(r.ServiceItem || []).map((it) => (
+                      <div key={it.service_item_id}>{it.ServiceType?.name}</div>
+                    ))}
+                    {r.notes && <div style={s.muted}>{r.notes}</div>}
+                  </td>
+                  <td style={s.td}>{r.Shop?.name || r.shop_name_snapshot || '--'}</td>
+                  <td style={s.td}>{r.odometer_miles != null ? `${r.odometer_miles.toLocaleString()} mi` : '--'}</td>
+                  <td style={s.td}>{r.total_cost != null ? `$${Number(r.total_cost).toFixed(2)}` : '--'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+      <h2 style={{ ...s.cardTitle, fontSize: '1.3rem' }}>Mileage log</h2>
+      {mileage.length === 0
+        ? <div style={s.emptyBox}><p style={{ margin: 0 }}>No readings yet.</p></div>
+        : (
+          <table style={s.table}>
+            <thead>
+              <tr>
+                <th style={s.th}>Observed</th><th style={s.th}>Odometer</th>
+                <th style={s.th}>Source</th><th style={s.th}>Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mileage.map((m) => (
+                <tr key={m.mileage_entry_id}>
+                  <td style={s.td}>{new Date(m.observed_at).toLocaleDateString()}</td>
+                  <td style={s.td}>{m.odometer_miles?.toLocaleString()} mi</td>
+                  <td style={s.td}>
+                    <span style={m.entry_source === 'employee' ? s.badgeGreen : s.badge}>{m.entry_source}</span>
+                  </td>
+                  <td style={{ ...s.td, ...s.muted }}>{m.comment || '--'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
     </div>
   );
 }
-
-const pageStyle = {
-  padding: '2rem',
-  maxWidth: '1200px',
-  margin: '0 auto'
-};
-
-const titleStyle = {
-  fontSize: '2rem',
-  marginBottom: '2rem',
-  color: '#1e293b'
-};
-
-const backLinkStyle = {
-  display: 'inline-block',
-  marginBottom: '1rem',
-  color: '#2563eb',
-  textDecoration: 'none',
-  fontWeight: '500'
-};
-
-const linkStyle = {
-  color: '#2563eb',
-  textDecoration: 'none'
-};
-
-const infoGridStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-  gap: '1.5rem',
-  marginBottom: '2rem'
-};
-
-const infoCardStyle = {
-  backgroundColor: 'white',
-  padding: '1.5rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const sectionTitleStyle = {
-  fontSize: '1.25rem',
-  marginBottom: '1rem',
-  color: '#1e293b',
-  borderBottom: '2px solid #e2e8f0',
-  paddingBottom: '0.5rem'
-};
-
-const infoTextStyle = {
-  fontSize: '0.95rem',
-  color: '#64748b',
-  marginBottom: '0.5rem',
-  margin: '0.5rem 0'
-};
-
-const badgeStyle = {
-  backgroundColor: '#dbeafe',
-  color: '#1e40af',
-  padding: '0.25rem 0.5rem',
-  borderRadius: '4px',
-  fontSize: '0.85rem',
-  fontWeight: '500'
-};
-
-const entryStyle = {
-  padding: '0.75rem 0',
-  borderBottom: '1px solid #e2e8f0'
-};
-
-const entryTextStyle = {
-  fontSize: '1rem',
-  color: '#1e293b',
-  margin: '0 0 0.25rem 0'
-};
-
-const entryDateStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const entrySourceStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const entryCostStyle = {
-  fontSize: '0.95rem',
-  color: '#059669',
-  fontWeight: '600',
-  margin: '0.25rem 0'
-};
-
-const entryCommentStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  fontStyle: 'italic',
-  margin: '0.25rem 0'
-};
-
-const noDataStyle = {
-  color: '#64748b',
-  fontStyle: 'italic'
-};
-
-const actionButtonsStyle = {
-  display: 'flex',
-  gap: '1rem',
-  marginTop: '2rem'
-};
-
-const actionButtonStyle = {
-  backgroundColor: '#2563eb',
-  color: 'white',
-  padding: '0.75rem 1.5rem',
-  borderRadius: '6px',
-  textDecoration: 'none',
-  fontWeight: '500',
-  border: 'none',
-  cursor: 'pointer'
-};
 
 export default VehicleDetail;

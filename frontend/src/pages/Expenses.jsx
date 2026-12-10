@@ -1,343 +1,146 @@
-import { useState } from 'react';
-import { expenses, vehicles, serviceRecords } from '../data/mockData';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { getServiceRecords, getVehicles } from '../api';
+import { useAuth } from '../context/AuthContext';
+import * as s from '../styles';
 
+// Expenses are derived live from ServiceRecord totals rather than stored
+// separately, so this page always agrees with the service history.
 function Expenses() {
-  const [dateRange, setDateRange] = useState('all');
-  const [selectedVehicle, setSelectedVehicle] = useState('all');
+  const [records, setRecords] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const { isSignedIn, role, user } = useAuth();
 
-  const filteredExpenses = expenses.filter(expense => {
-    if (selectedVehicle !== 'all' && expense.vehicle_id !== selectedVehicle) {
-      return false;
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    Promise.all([getServiceRecords(), getVehicles()])
+      .then(([r, v]) => {
+        if (cancelled) return;
+        setRecords(Array.isArray(r) ? r : []);
+        setVehicles(Array.isArray(v) ? v : []);
+        setLoading(false);
+      })
+      .catch((err) => { if (!cancelled) { setError(err.message); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [user?.user_id]);
+
+  const total = records.reduce((sum, r) => sum + (Number(r.total_cost) || 0), 0);
+
+  // Group by vehicle.
+  const byVehicle = {};
+  for (const r of records) {
+    const key = r.Vehicle?.vehicle_id || 'unknown';
+    if (!byVehicle[key]) {
+      byVehicle[key] = { label: r.Vehicle?.display_label || 'Unknown vehicle', total: 0, count: 0 };
     }
-    // In a real app, you would filter by date range here
-    return true;
-  });
+    byVehicle[key].total += Number(r.total_cost) || 0;
+    byVehicle[key].count += 1;
+  }
 
-  const totalExpenses = filteredExpenses.reduce((sum, exp) => sum + exp.total_cost, 0);
-  const totalServices = filteredExpenses.reduce((sum, exp) => sum + exp.service_count, 0);
+  // Group by service type.
+  const byType = {};
+  for (const r of records) {
+    for (const it of r.ServiceItem || []) {
+      const name = it.ServiceType?.name || 'Other';
+      if (!byType[name]) byType[name] = { total: 0, count: 0 };
+      byType[name].total += Number(it.item_cost) || 0;
+      byType[name].count += 1;
+    }
+  }
+
+  const vehicleRows = Object.entries(byVehicle).sort((a, b) => b[1].total - a[1].total);
+  const typeRows = Object.entries(byType).sort((a, b) => b[1].total - a[1].total);
 
   return (
-    <div style={pageStyle}>
-      <h1 style={titleStyle}>Expense Reports</h1>
-      <p style={subtitleStyle}>Review service costs by vehicle over time</p>
+    <div style={s.page}>
+      <h1 style={s.title}>Expenses</h1>
+      <p style={s.lede}>
+        Totals calculated from recorded service costs.
+        {isSignedIn ? ` Scoped to your garages as a ${role}.` : ' Showing the public demo data set.'}
+      </p>
 
-      {/* Summary Cards */}
-      <div style={summaryGridStyle}>
-        <div style={summaryCardStyle}>
-          <h2 style={summaryNumberStyle}>
-            ${totalExpenses.toFixed(2)}
-          </h2>
-          <p style={summaryLabelStyle}>Total Expenses</p>
+      {error && (
+        <div style={{ ...s.errorBox, marginTop: '1.25rem' }}>
+          <strong>Could not load expenses.</strong>
+          <p style={{ margin: '0.4rem 0 0' }}>{error}</p>
         </div>
-        <div style={summaryCardStyle}>
-          <h2 style={summaryNumberStyle}>{totalServices}</h2>
-          <p style={summaryLabelStyle}>Total Services</p>
-        </div>
-        <div style={summaryCardStyle}>
-          <h2 style={summaryNumberStyle}>
-            ${totalServices > 0 ? (totalExpenses / totalServices).toFixed(2) : '0.00'}
-          </h2>
-          <p style={summaryLabelStyle}>Average Cost per Service</p>
-        </div>
-      </div>
+      )}
 
-      {/* Filters */}
-      <div style={filtersStyle}>
-        <div style={filterGroupStyle}>
-          <label style={labelStyle}>Vehicle:</label>
-          <select
-            value={selectedVehicle}
-            onChange={(e) => setSelectedVehicle(e.target.value)}
-            style={selectStyle}
-          >
-            <option value="all">All Vehicles</option>
-            {vehicles.map((vehicle) => (
-              <option key={vehicle.vehicle_id} value={vehicle.vehicle_id}>
-                {vehicle.display_label}
-              </option>
-            ))}
-          </select>
+      {loading && <p style={s.muted}>Loading...</p>}
+
+      {!loading && !error && records.length === 0 && (
+        <div style={{ ...s.emptyBox, marginTop: '1.5rem' }}>
+          <p style={{ margin: 0 }}>
+            No service costs recorded yet. <Link to="/service" style={s.link}>Log a service</Link> to see totals here.
+          </p>
         </div>
+      )}
 
-        <div style={filterGroupStyle}>
-          <label style={labelStyle}>Date Range:</label>
-          <select
-            value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
-            style={selectStyle}
-          >
-            <option value="all">All Time</option>
-            <option value="30">Last 30 Days</option>
-            <option value="90">Last 90 Days</option>
-            <option value="365">Last Year</option>
-          </select>
-        </div>
-      </div>
+      {records.length > 0 && (
+        <>
+          <div style={{ ...s.grid, margin: '1.5rem 0 2rem' }}>
+            <div style={s.card}>
+              <h2 style={s.cardTitle}>Total spend</h2>
+              <p style={{ fontSize: '2rem', margin: 0, color: '#1e293b' }}>${total.toFixed(2)}</p>
+              <p style={s.muted}>{records.length} service records</p>
+            </div>
+            <div style={s.card}>
+              <h2 style={s.cardTitle}>Average per service</h2>
+              <p style={{ fontSize: '2rem', margin: 0, color: '#1e293b' }}>
+                ${records.length ? (total / records.length).toFixed(2) : '0.00'}
+              </p>
+              <p style={s.muted}>across {vehicleRows.length} vehicle{vehicleRows.length === 1 ? '' : 's'}</p>
+            </div>
+            <div style={s.card}>
+              <h2 style={s.cardTitle}>Vehicles tracked</h2>
+              <p style={{ fontSize: '2rem', margin: 0, color: '#1e293b' }}>{vehicles.length}</p>
+              <p style={s.muted}>in your accessible garages</p>
+            </div>
+          </div>
 
-      {/* Expense Table */}
-      <div style={tableContainerStyle}>
-        <h2 style={sectionTitleStyle}>Expenses by Vehicle</h2>
-
-        {filteredExpenses.length > 0 ? (
-          <table style={tableStyle}>
+          <h2 style={{ ...s.cardTitle, fontSize: '1.3rem' }}>By vehicle</h2>
+          <table style={{ ...s.table, marginBottom: '2rem' }}>
             <thead>
-              <tr style={tableHeaderStyle}>
-                <th style={tableCellStyle}>Vehicle</th>
-                <th style={tableCellStyle}>Service Count</th>
-                <th style={tableCellStyle}>Total Cost</th>
-                <th style={tableCellStyle}>Average Cost</th>
-              </tr>
+              <tr><th style={s.th}>Vehicle</th><th style={s.th}>Services</th><th style={s.th}>Total</th></tr>
             </thead>
             <tbody>
-              {filteredExpenses.map((expense) => (
-                <tr key={expense.vehicle_id} style={tableRowStyle}>
-                  <td style={tableCellStyle}>
-                    <strong>{expense.vehicle_label}</strong>
-                  </td>
-                  <td style={tableCellStyle}>{expense.service_count}</td>
-                  <td style={tableCellStyle}>
-                    <span style={costStyle}>${expense.total_cost.toFixed(2)}</span>
-                  </td>
-                  <td style={tableCellStyle}>
-                    ${(expense.total_cost / expense.service_count).toFixed(2)}
-                  </td>
+              {vehicleRows.map(([id, v]) => (
+                <tr key={id}>
+                  <td style={s.td}>{v.label}</td>
+                  <td style={s.td}>{v.count}</td>
+                  <td style={s.td}>${v.total.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : (
-          <div style={noDataStyle}>
-            <p>No expense data available for the selected filters.</p>
-          </div>
-        )}
-      </div>
 
-      {/* Recent Service Records */}
-      <div style={recentSectionStyle}>
-        <h2 style={sectionTitleStyle}>Recent Service Records</h2>
-
-        {serviceRecords.length > 0 ? (
-          <div style={recordsListStyle}>
-            {serviceRecords.map((record) => {
-              const vehicle = vehicles.find(v => v.vehicle_id === record.vehicle_id);
-              return (
-                <div key={record.service_record_id} style={recordCardStyle}>
-                  <div style={recordHeaderStyle}>
-                    <div>
-                      <strong style={shopNameStyle}>{record.shop_name}</strong>
-                      <p style={vehicleNameStyle}>{vehicle?.display_label || 'Unknown'}</p>
-                    </div>
-                    <div style={dateCostStyle}>
-                      <p style={dateStyle}>
-                        {new Date(record.performed_on).toLocaleDateString()}
-                      </p>
-                      <p style={costStyle}>
-                        ${record.total_cost?.toFixed(2) || 'N/A'}
-                      </p>
-                    </div>
-                  </div>
-                  {record.odometer_miles && (
-                    <p style={mileageStyle}>
-                      Mileage: {record.odometer_miles.toLocaleString()}
-                    </p>
-                  )}
-                  {record.notes && <p style={notesStyle}>{record.notes}</p>}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p style={noDataStyle}>No service records found</p>
-        )}
-      </div>
+          {typeRows.length > 0 && (
+            <>
+              <h2 style={{ ...s.cardTitle, fontSize: '1.3rem' }}>By service type</h2>
+              <table style={s.table}>
+                <thead>
+                  <tr><th style={s.th}>Service type</th><th style={s.th}>Times</th><th style={s.th}>Total</th></tr>
+                </thead>
+                <tbody>
+                  {typeRows.map(([name, t]) => (
+                    <tr key={name}>
+                      <td style={s.td}>{name}</td>
+                      <td style={s.td}>{t.count}</td>
+                      <td style={s.td}>${t.total.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }
-
-const pageStyle = {
-  padding: '2rem',
-  maxWidth: '1200px',
-  margin: '0 auto'
-};
-
-const titleStyle = {
-  fontSize: '2rem',
-  marginBottom: '0.5rem',
-  color: '#1e293b'
-};
-
-const subtitleStyle = {
-  fontSize: '1rem',
-  color: '#64748b',
-  marginBottom: '2rem'
-};
-
-const summaryGridStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, 1fr)',
-  gap: '1.5rem',
-  marginBottom: '2rem'
-};
-
-const summaryCardStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0',
-  textAlign: 'center'
-};
-
-const summaryNumberStyle = {
-  fontSize: '2.5rem',
-  fontWeight: '700',
-  margin: '0 0 0.5rem 0',
-  color: '#2563eb'
-};
-
-const summaryLabelStyle = {
-  fontSize: '1rem',
-  color: '#64748b',
-  margin: 0
-};
-
-const filtersStyle = {
-  display: 'flex',
-  gap: '2rem',
-  marginBottom: '2rem',
-  flexWrap: 'wrap'
-};
-
-const filterGroupStyle = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '0.5rem'
-};
-
-const labelStyle = {
-  fontSize: '0.9rem',
-  fontWeight: '500',
-  color: '#374151'
-};
-
-const selectStyle = {
-  padding: '0.75rem',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  minWidth: '200px'
-};
-
-const tableContainerStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0',
-  marginBottom: '2rem'
-};
-
-const sectionTitleStyle = {
-  fontSize: '1.5rem',
-  marginBottom: '1rem',
-  color: '#1e293b',
-  borderBottom: '2px solid #e2e8f0',
-  paddingBottom: '0.5rem'
-};
-
-const tableStyle = {
-  width: '100%',
-  borderCollapse: 'collapse'
-};
-
-const tableHeaderStyle = {
-  backgroundColor: '#f8fafc',
-  borderBottom: '2px solid #e2e8f0'
-};
-
-const tableCellStyle = {
-  padding: '1rem',
-  textAlign: 'left',
-  borderBottom: '1px solid #e2e8f0',
-  fontSize: '0.95rem',
-  color: '#374151'
-};
-
-const tableRowStyle = {
-  borderBottom: '1px solid #e2e8f0'
-};
-
-const costStyle = {
-  fontWeight: '600',
-  color: '#059669'
-};
-
-const noDataStyle = {
-  color: '#64748b',
-  fontStyle: 'italic',
-  textAlign: 'center',
-  padding: '2rem'
-};
-
-const recentSectionStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const recordsListStyle = {
-  maxHeight: '400px',
-  overflowY: 'auto'
-};
-
-const recordCardStyle = {
-  padding: '1rem',
-  borderBottom: '1px solid #e2e8f0',
-  marginBottom: '0.5rem'
-};
-
-const recordHeaderStyle = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  marginBottom: '0.5rem'
-};
-
-const shopNameStyle = {
-  fontSize: '1rem',
-  color: '#1e293b',
-  display: 'block',
-  marginBottom: '0.25rem'
-};
-
-const vehicleNameStyle = {
-  fontSize: '0.9rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const dateCostStyle = {
-  textAlign: 'right'
-};
-
-const dateStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const mileageStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const notesStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  fontStyle: 'italic',
-  margin: '0.25rem 0'
-};
 
 export default Expenses;

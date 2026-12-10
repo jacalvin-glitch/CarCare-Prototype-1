@@ -22,3 +22,15 @@ npm-debug.log*
 
 # Receipt uploads (if storing locally)
 uploads/
+
+# Env files (all variants) - never commit secrets
+.env
+.env.*
+!.env.example
+
+# Serverless Framework build artifacts (these embed resolved secrets)
+.serverless/
+**/.serverless/
+
+# Deployment bundles
+function.zip

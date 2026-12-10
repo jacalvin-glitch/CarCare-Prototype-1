@@ -1,374 +1,178 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { vehicles as mockVehicles, mileageEntries as mockMileageEntries } from '../data/mockData';
-import { getVehicles, getMileageEntries, createMileageEntry } from '../api';
-import { USE_API } from '../config';
+import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { getMileageEntries, getVehicles, createMileageEntry } from '../api';
+import { useAuth } from '../context/AuthContext';
+import * as s from '../styles';
 
+// Live odometer log. Owners and employees may both add readings; the API
+// records which role the reading came from and rejects readings that go
+// backwards.
 function Mileage() {
-  const navigate = useNavigate();
+  const [entries, setEntries] = useState([]);
   const [vehicles, setVehicles] = useState([]);
-  const [mileageEntries, setMileageEntries] = useState([]);
+  const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
-  const [formData, setFormData] = useState({
-    vehicle_id: '',
-    odometer_miles: '',
-    comment: ''
-  });
+  const [error, setError] = useState(null);
+  const [formError, setFormError] = useState(null);
+  const [success, setSuccess] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ vehicle_id: '', odometer_miles: '', comment: '' });
+  const { isSignedIn, role, user } = useAuth();
 
-  const [errors, setErrors] = useState({});
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getMileageEntries(filter || undefined);
+      setEntries(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message);
+      setEntries([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => { load(); }, [load, user?.user_id]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        if (USE_API) {
-          const [vehiclesData, mileageData] = await Promise.all([
-            getVehicles(),
-            getMileageEntries()
-          ]);
-          setVehicles(vehiclesData);
-          setMileageEntries(mileageData);
-        } else {
-          setVehicles(mockVehicles);
-          setMileageEntries(mockMileageEntries);
-        }
-        setLoading(false);
-      } catch (err) {
-        console.error('Error fetching data:', err);
-        setVehicles(mockVehicles);
-        setMileageEntries(mockMileageEntries);
-        setLoading(false);
-      }
-    };
+    let cancelled = false;
+    getVehicles()
+      .then((d) => { if (!cancelled && Array.isArray(d)) setVehicles(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.user_id]);
 
-    fetchData();
-  }, []);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
-
-  const validate = () => {
-    const newErrors = {};
-
-    if (!formData.vehicle_id) {
-      newErrors.vehicle_id = 'Please select a vehicle';
-    }
-
-    if (!formData.odometer_miles || formData.odometer_miles < 0) {
-      newErrors.odometer_miles = 'Please enter a valid mileage';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    setFormError(null);
+    setSuccess(null);
+    if (!form.vehicle_id) return setFormError('Choose a vehicle.');
+    if (form.odometer_miles === '') return setFormError('Enter the odometer reading.');
 
-    if (validate()) {
-      try {
-        if (USE_API) {
-          const mileageData = {
-            vehicle_id: formData.vehicle_id,
-            entered_by: '550e8400-e29b-41d4-a716-446655440001', // Default user ID from seed data
-            odometer_miles: parseInt(formData.odometer_miles),
-            observed_at: new Date().toISOString(),
-            entry_source: 'owner',
-            comment: formData.comment || null
-          };
-
-          await createMileageEntry(mileageData);
-          alert('Mileage recorded successfully!');
-
-          // Refresh mileage entries
-          const updatedMileage = await getMileageEntries();
-          setMileageEntries(updatedMileage);
-        } else {
-          console.log('Submitting mileage:', formData);
-          alert('Mileage recorded successfully! (This is a demo with mock data)');
-        }
-
-        setFormData({
-          vehicle_id: '',
-          odometer_miles: '',
-          comment: ''
-        });
-      } catch (error) {
-        console.error('Error creating mileage entry:', error);
-        alert('Failed to record mileage. Please try again.');
-      }
+    setSaving(true);
+    try {
+      await createMileageEntry({
+        vehicle_id: form.vehicle_id,
+        odometer_miles: Number(form.odometer_miles),
+        observed_at: new Date().toISOString(),
+        comment: form.comment || null
+      });
+      setSuccess('Reading saved.');
+      setForm({ vehicle_id: '', odometer_miles: '', comment: '' });
+      await load();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div style={pageStyle}>
-        <h1 style={titleStyle}>Record Mileage</h1>
-        <p style={subtitleStyle}>Loading...</p>
-      </div>
-    );
-  }
 
   return (
-    <div style={pageStyle}>
-      <h1 style={titleStyle}>Record Mileage</h1>
-      <p style={subtitleStyle}>Enter the current odometer reading for a vehicle</p>
+    <div style={s.page}>
+      <h1 style={s.title}>Mileage</h1>
+      <p style={s.lede}>
+        Odometer readings, newest first.
+        {isSignedIn ? ` Scoped to your garages as a ${role}.` : ' Showing the public demo data set.'}
+      </p>
 
-      <div style={gridStyle}>
-        <div style={formCardStyle}>
-          <form onSubmit={handleSubmit} style={formStyle}>
-            <div style={formGroupStyle}>
-              <label style={labelStyle}>
-                Vehicle <span style={requiredStyle}>*</span>
-              </label>
-              <select
-                name="vehicle_id"
-                value={formData.vehicle_id}
-                onChange={handleChange}
-                style={inputStyle}
-              >
-                <option value="">Select a vehicle...</option>
-                {vehicles.map((vehicle) => (
-                  <option key={vehicle.vehicle_id} value={vehicle.vehicle_id}>
-                    {vehicle.display_label} ({vehicle.make} {vehicle.model})
-                  </option>
+      {success && <div style={{ ...s.infoBox, background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534', marginTop: '1.25rem' }}>{success}</div>}
+      {error && (
+        <div style={{ ...s.errorBox, marginTop: '1.25rem' }}>
+          <strong>Could not load mileage entries.</strong>
+          <p style={{ margin: '0.4rem 0 0' }}>{error}</p>
+        </div>
+      )}
+
+      {isSignedIn ? (
+        <form onSubmit={submit} style={{ ...s.card, margin: '1.5rem 0' }}>
+          <h2 style={s.cardTitle}>Record a reading</h2>
+          {formError && <div style={s.errorBox}>{formError}</div>}
+          <div style={s.formGrid}>
+            <div style={s.field}>
+              <label style={s.label} htmlFor="m_vehicle">Vehicle *</label>
+              <select id="m_vehicle" style={s.input} value={form.vehicle_id}
+                onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })}>
+                <option value="">Choose...</option>
+                {vehicles.map((v) => (
+                  <option key={v.vehicle_id} value={v.vehicle_id}>{v.display_label}</option>
                 ))}
               </select>
-              {errors.vehicle_id && <span style={errorStyle}>{errors.vehicle_id}</span>}
             </div>
-
-            <div style={formGroupStyle}>
-              <label style={labelStyle}>
-                Odometer Reading (miles) <span style={requiredStyle}>*</span>
-              </label>
-              <input
-                type="number"
-                name="odometer_miles"
-                value={formData.odometer_miles}
-                onChange={handleChange}
-                style={inputStyle}
-                placeholder="e.g., 45250"
-                min="0"
-                step="1"
-              />
-              {errors.odometer_miles && <span style={errorStyle}>{errors.odometer_miles}</span>}
+            <div style={s.field}>
+              <label style={s.label} htmlFor="m_odo">Odometer (miles) *</label>
+              <input id="m_odo" type="number" min="0" style={s.input} value={form.odometer_miles}
+                onChange={(e) => setForm({ ...form, odometer_miles: e.target.value })} />
             </div>
-
-            <div style={formGroupStyle}>
-              <label style={labelStyle}>Comment (optional)</label>
-              <textarea
-                name="comment"
-                value={formData.comment}
-                onChange={handleChange}
-                style={textareaStyle}
-                placeholder="e.g., Return from rental, regular update"
-                rows="3"
-              />
+            <div style={s.field}>
+              <label style={s.label} htmlFor="m_note">Comment</label>
+              <input id="m_note" style={s.input} value={form.comment}
+                onChange={(e) => setForm({ ...form, comment: e.target.value })} />
             </div>
-
-            <button type="submit" style={submitButtonStyle}>Record Mileage</button>
-          </form>
+          </div>
+          <button type="submit" style={s.button} disabled={saving}>
+            {saving ? 'Saving...' : 'Save reading'}
+          </button>
+        </form>
+      ) : (
+        <div style={{ ...s.infoBox, marginTop: '1.25rem' }}>
+          <Link to="/login" style={s.link}>Sign in</Link> as a demo user to record readings.
         </div>
+      )}
 
-        <div style={historyCardStyle}>
-          <h2 style={sectionTitleStyle}>Recent Mileage Entries</h2>
-          {mileageEntries.length > 0 ? (
-            <div style={entriesListStyle}>
-              {mileageEntries.map((entry) => {
-                const vehicle = vehicles.find(v => v.vehicle_id === entry.vehicle_id);
-                return (
-                  <div key={entry.mileage_entry_id} style={entryStyle}>
-                    <div style={entryHeaderStyle}>
-                      <strong style={vehicleNameStyle}>{vehicle?.display_label || 'Unknown'}</strong>
-                      <span style={entryDateStyle}>
-                        {new Date(entry.observed_at).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <p style={mileageStyle}>
-                      {entry.odometer_miles.toLocaleString()} miles
-                    </p>
-                    <p style={metaStyle}>Source: {entry.entry_source}</p>
-                    {entry.comment && <p style={commentStyle}>{entry.comment}</p>}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p style={noDataStyle}>No mileage entries recorded yet</p>
-          )}
-        </div>
+      <div style={{ marginBottom: '1.25rem', maxWidth: '280px' }}>
+        <label style={s.label} htmlFor="m_filter">Filter by vehicle</label>
+        <select id="m_filter" style={s.input} value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">All vehicles</option>
+          {vehicles.map((v) => (
+            <option key={v.vehicle_id} value={v.vehicle_id}>{v.display_label}</option>
+          ))}
+        </select>
       </div>
+
+      {loading && <p style={s.muted}>Loading...</p>}
+      {!loading && !error && entries.length === 0 && (
+        <div style={s.emptyBox}><p style={{ margin: 0 }}>No mileage entries for this selection.</p></div>
+      )}
+
+      {entries.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={s.table}>
+            <thead>
+              <tr>
+                <th style={s.th}>Observed</th>
+                <th style={s.th}>Vehicle</th>
+                <th style={s.th}>Odometer</th>
+                <th style={s.th}>Source</th>
+                <th style={s.th}>Entered by</th>
+                <th style={s.th}>Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={e.mileage_entry_id}>
+                  <td style={s.td}>{new Date(e.observed_at).toLocaleDateString()}</td>
+                  <td style={s.td}>
+                    <Link to={`/vehicles/${e.Vehicle?.vehicle_id}`} style={s.link}>
+                      {e.Vehicle?.display_label}
+                    </Link>
+                  </td>
+                  <td style={s.td}>{e.odometer_miles?.toLocaleString()} mi</td>
+                  <td style={s.td}>
+                    <span style={e.entry_source === 'employee' ? s.badgeGreen : s.badge}>
+                      {e.entry_source}
+                    </span>
+                  </td>
+                  <td style={s.td}>{e.User?.display_name || '--'}</td>
+                  <td style={{ ...s.td, ...s.muted }}>{e.comment || '--'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
-
-const pageStyle = {
-  padding: '2rem',
-  maxWidth: '1200px',
-  margin: '0 auto'
-};
-
-const titleStyle = {
-  fontSize: '2rem',
-  marginBottom: '0.5rem',
-  color: '#1e293b'
-};
-
-const subtitleStyle = {
-  fontSize: '1rem',
-  color: '#64748b',
-  marginBottom: '2rem'
-};
-
-const gridStyle = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: '2rem'
-};
-
-const formCardStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const formStyle = {
-  margin: 0
-};
-
-const formGroupStyle = {
-  marginBottom: '1.5rem'
-};
-
-const labelStyle = {
-  display: 'block',
-  marginBottom: '0.5rem',
-  fontSize: '0.95rem',
-  fontWeight: '500',
-  color: '#374151'
-};
-
-const requiredStyle = {
-  color: '#dc2626'
-};
-
-const inputStyle = {
-  width: '100%',
-  padding: '0.75rem',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  boxSizing: 'border-box'
-};
-
-const textareaStyle = {
-  width: '100%',
-  padding: '0.75rem',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  boxSizing: 'border-box',
-  fontFamily: 'inherit',
-  resize: 'vertical'
-};
-
-const errorStyle = {
-  display: 'block',
-  marginTop: '0.25rem',
-  fontSize: '0.85rem',
-  color: '#dc2626'
-};
-
-const submitButtonStyle = {
-  backgroundColor: '#2563eb',
-  color: 'white',
-  padding: '0.75rem 2rem',
-  borderRadius: '6px',
-  fontSize: '1rem',
-  fontWeight: '500',
-  border: 'none',
-  cursor: 'pointer',
-  width: '100%'
-};
-
-const historyCardStyle = {
-  backgroundColor: 'white',
-  padding: '2rem',
-  borderRadius: '8px',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-  border: '1px solid #e2e8f0'
-};
-
-const sectionTitleStyle = {
-  fontSize: '1.25rem',
-  marginBottom: '1rem',
-  color: '#1e293b',
-  borderBottom: '2px solid #e2e8f0',
-  paddingBottom: '0.5rem'
-};
-
-const entriesListStyle = {
-  maxHeight: '400px',
-  overflowY: 'auto'
-};
-
-const entryStyle = {
-  padding: '1rem',
-  borderBottom: '1px solid #e2e8f0',
-  marginBottom: '0.5rem'
-};
-
-const entryHeaderStyle = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  marginBottom: '0.5rem'
-};
-
-const vehicleNameStyle = {
-  fontSize: '1rem',
-  color: '#1e293b'
-};
-
-const entryDateStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b'
-};
-
-const mileageStyle = {
-  fontSize: '1.25rem',
-  fontWeight: '600',
-  color: '#059669',
-  margin: '0.5rem 0'
-};
-
-const metaStyle = {
-  fontSize: '0.85rem',
-  color: '#64748b',
-  margin: '0.25rem 0'
-};
-
-const commentStyle = {
-  fontSize: '0.9rem',
-  color: '#64748b',
-  fontStyle: 'italic',
-  margin: '0.25rem 0'
-};
-
-const noDataStyle = {
-  color: '#64748b',
-  fontStyle: 'italic'
-};
 
 export default Mileage;

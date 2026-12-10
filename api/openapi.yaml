@@ -340,7 +340,126 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/users:
+    get:
+      summary: List demo users for the simulated login screen
+      description: >
+        Public. Returns each demo account with its effective role and garage
+        memberships. No credentials are returned because the login is simulated.
+      responses:
+        '200':
+          description: Demo users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    user_id: { type: string, format: uuid }
+                    display_name: { type: string }
+                    email: { type: string }
+                    role: { type: string, enum: [owner, employee, none] }
+                    garages:
+                      type: array
+                      items:
+                        type: object
+
+  /api/users/me:
+    get:
+      summary: Identity and role of the caller, as the server resolves it
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+      responses:
+        '200':
+          description: Caller identity. signed_in is false when anonymous.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signed_in: { type: boolean }
+                  role: { type: string, enum: [owner, employee, none, anonymous] }
+                  garages:
+                    type: array
+                    items:
+                      type: object
+
+  /api/vehicles/{id}/archive:
+    patch:
+      summary: Archive or restore a vehicle (owners only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/UserIdHeader'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                unarchive:
+                  type: boolean
+                  description: Pass true to restore an archived vehicle
+      responses:
+        '200': { description: Updated vehicle }
+        '401': { description: Not signed in }
+        '403': { description: Caller is not an owner of that garage }
+        '404': { description: Vehicle not found }
+
+  /api/service/types/all:
+    get:
+      summary: Service types, for form dropdowns
+      responses:
+        '200': { description: Service types }
+
+  /api/maintenance:
+    get:
+      summary: Upcoming and overdue maintenance, computed live
+      description: >
+        Projects each enabled MaintenanceRule from the last service of that
+        type (falling back to the rule baseline) against the vehicle's newest
+        odometer reading, and classifies it overdue, due_soon or ok.
+        Scoped to the caller's garages when signed in.
+      parameters:
+        - $ref: '#/components/parameters/UserIdHeader'
+        - name: vehicle_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [overdue, due_soon, ok] }
+      responses:
+        '200':
+          description: Maintenance projections, most urgent first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    maintenance_rule_id: { type: string, format: uuid }
+                    due_miles: { type: integer, nullable: true }
+                    due_date: { type: string, format: date, nullable: true }
+                    miles_remaining: { type: integer, nullable: true }
+                    days_remaining: { type: integer, nullable: true }
+                    status: { type: string, enum: [overdue, due_soon, ok] }
+        '403': { description: Vehicle belongs to another garage }
+
 components:
+  parameters:
+    UserIdHeader:
+      name: X-User-Id
+      in: header
+      required: false
+      description: >
+        The signed-in demo user's id. The server resolves it into that
+        user's garage memberships and scopes the response accordingly.
+        Omit it for the anonymous public view.
+      schema: { type: string, format: uuid }
   schemas:
     Vehicle:
       type: object
