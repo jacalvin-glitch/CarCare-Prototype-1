@@ -5,11 +5,11 @@ log odometer readings and completed service, and the app works out what
 maintenance is due next from that live history.
 
 - **Live app:** `<PASTE YOUR PERSISTENT AMPLIFY BRANCH URL HERE>`
-- **API endpoint:** `<PASTE YOUR LAMBDA FUNCTION URL OR RENDER URL HERE>`
+- **API endpoint:** https://carcare-prototype-1.onrender.com/api
 
-> Two placeholders above must be filled in before submitting. See
-> [Deployment](#deployment) — the frontend reads the API URL at build time, so
-> the API has to exist first.
+> The API is deployed and serving live Supabase data — check it with
+> [`/api/health`](https://carcare-prototype-1.onrender.com/api/health). The
+> Amplify URL above still needs filling in.
 
 ---
 
@@ -20,7 +20,7 @@ Three tiers, each deployed independently:
 | Tier | Technology | Hosting |
 |---|---|---|
 | Frontend | React 19 + Vite, React Router | AWS Amplify |
-| API | Node + Express | AWS Lambda Function URL (see note below) |
+| API | Node + Express | Render (free tier) — see [Deployment](#deployment) for why not Lambda |
 | Database | PostgreSQL | Supabase |
 
 The frontend **never** queries Supabase directly. Every read and write goes
@@ -31,8 +31,8 @@ anything client-side.
 
 ```
 Browser ──HTTPS──> Express API ──PostgREST──> Supabase (Postgres)
-          (public)   (service_role key,
-                      role scoping)
+ (Amplify)          (Render)                   (service_role key,
+                                                role scoping)
 ```
 
 ## Functionality
@@ -102,32 +102,43 @@ Also live: `/` (summary counts), `/vehicles/:id`, `/vehicles/add` (INSERT),
 
 ## Demo users
 
-There are no passwords — this is the simulated login the spec allows. Pick an
-account on `/login`.
+No passwords — this is the simulated login the spec allows. Pick an account on
+`/login`.
 
 | Name | Role | Garage | Vehicles visible |
 |---|---|---|---|
-| James Gomez | owner | James Personal Garage | 2 (Honda Civic, Toyota RAV4) |
-| Michael Chen | owner | Chico Rental Fleet | 2 (Toyota Camry, Ford F-150) |
-| David Park | **employee** | Chico Rental Fleet | 2 (the same fleet as Michael) |
-| Sarah Johnson | owner | Sarah Family Garage | 0 (shows the empty state) |
+| James Gomez | owner | James Personal | 1 — James Civic (2014 Honda Civic) |
+| Michael Reyes | owner | Chico Rentals | 2 — Rental 01 Corolla, Rental 02 Sienna |
+| **Ana Torres** | **employee** | Chico Rentals | 2 — the same fleet Michael sees |
+| Sofia Lane | owner | Lane Household | 1 — Sofia Truck |
+
+Anonymous visitors see all 4 vehicles; signing in narrows the list to that
+user's garage.
 
 ### What to test
 
-1. **Open the app without signing in.** Every screen is reachable from the nav
-   and shows data. No "Add Vehicle" link appears.
-2. **Sign in as James Gomez.** The vehicle list drops to his two personal
-   vehicles — the fleet vehicles disappear. "Add Vehicle" appears in the nav.
-3. **Sign in as Michael Chen.** Different two vehicles: the rental fleet.
-   This is the data filtering changing with identity.
-4. **Sign in as David Park.** The *same* two fleet vehicles as Michael, but no
-   "Add Vehicle" link, and the archive buttons are gone. Visit `/vehicles/add`
-   directly — it refuses and points him to service logging instead. This is
-   the role changing the controls on identical data.
-5. **As David, log a service** on `/service`. It saves, appears at the top of
-   the table attributed to him, and the matching row on `/maintenance` moves to
-   "on track" with a new due point.
-6. **Sign in as Sarah Johnson** for the empty state.
+1. **Open the app without signing in.** Every screen in the site map is
+   reachable from the nav and shows live data. No "Add Vehicle" link.
+2. **Sign in as James Gomez.** The list drops from 4 vehicles to 1 — the
+   rentals disappear. "Add Vehicle" appears.
+3. **Sign in as Michael Reyes.** A different 2 vehicles: the rental fleet.
+   Identity changes *which data* you see.
+4. **Sign in as Ana Torres.** The *same* 2 fleet vehicles as Michael, but no
+   "Add Vehicle" and no archive buttons. Visit `/vehicles/add` directly and it
+   refuses, pointing her at service logging instead. Role changes *what you
+   can do* with identical data.
+5. **As Ana, log a service record** on `/service`. It saves to Supabase,
+   appears at the top of the table attributed to her, and the matching row on
+   `/maintenance` recalculates its next due point.
+6. **Sign in as Sofia Lane** to see a single-vehicle garage.
+
+The server, not the browser, enforces this. Calling the API directly with
+another user's id returns only that user's garage:
+
+```bash
+curl https://carcare-prototype-1.onrender.com/api/vehicles                 # 4 vehicles
+curl "https://carcare-prototype-1.onrender.com/api/vehicles?user_id=11111111-1111-1111-1111-111111111101"   # 1
+```
 
 ## Local development
 
@@ -143,8 +154,15 @@ cd CarCare-Prototype-1
 In the Supabase SQL editor, run in order:
 
 1. `db/01_schema.sql` — tables, keys, constraints, indexes
-2. `db/02_seed.sql` — the demo users, garages, vehicles and history above
+2. `db/02_seed.sql` — demo users, garages, vehicles and history
 3. `db/03_rls.sql` — enables row-level security
+4. `db/04_grants.sql` — grants `service_role` access to the schema
+
+Step 4 is not optional and is easy to miss. If the API returns
+`permission denied for table Vehicle` (SQL state `42501`) while the table
+plainly exists and has rows, that grant is what is missing. Tables created by
+a role outside Supabase's default privileges do not grant `service_role`
+access automatically, and nothing complains until something queries them.
 
 > Table names are **double-quoted** in the SQL on purpose. Postgres folds
 > unquoted identifiers to lowercase, but Supabase's PostgREST API treats the
@@ -216,77 +234,87 @@ Amplify builds from `main` on push (`frontend/amplify.jsonc`: `npm ci`,
    Without it, loading `/vehicles` directly returns Amplify's 404 instead of the
    app, because client-side routing means no such file exists on disk.
 
-### API — Lambda, without CloudFormation
+### API — Render
 
-**This AWS account's organization denies CloudFormation**, which Serverless
-Framework depends on, so `serverless deploy` cannot work here. `deploy/` works
-around it by calling the Lambda API directly:
+The API runs at **https://carcare-prototype-1.onrender.com** (free tier).
+
+**Why not AWS Lambda, which the brief recommends.** This AWS account's
+organization denies both CloudFormation *and* Lambda. That was verified rather
+than assumed — `deploy/check-aws.ps1` probes the account and reported:
+
+```
+Identity:
+  ALLOWED  sts:GetCallerIdentity
+           516096642218  arn:aws:sts::516096642218:assumed-role/AccountFullAccessRole/...
+CloudFormation (what Serverless Framework needs):
+  DENIED   cloudformation:ListStacks
+Lambda (what the raw-deploy path needs):
+  DENIED   lambda:ListFunctions
+```
+
+Serverless Framework drives CloudFormation, so `serverless deploy` cannot work
+here; the CloudFormation denial also rules out Amplify's built-in backend
+functions, which use it too. With Lambda itself denied, no AWS compute option
+was available on this account, so the API tier runs on Render instead. The
+requirement — "an API that runs independently of your frontend or your
+database" — is met either way; Lambda was a recommendation, not a requirement.
+The frontend stays on AWS Amplify as required.
+
+Render settings: root directory `api`, build `npm install`, start `npm start`,
+with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set as environment
+variables. `deploy/render.yaml` captures the same config as a Blueprint.
+
+**If your account does allow Lambda**, `deploy/` deploys there without
+CloudFormation:
 
 ```bash
-./deploy/check-aws.sh          # macOS, Linux, Git Bash
-```
-```
-powershell -ExecutionPolicy Bypass -File deploy\check-aws.ps1    REM Windows cmd / PowerShell
-```
-
-If CloudFormation is denied but Lambda is allowed, deploy with:
-
-```bash
-export SUPABASE_URL=https://your-project.supabase.co
-export SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+./deploy/check-aws.sh                      # macOS, Linux, Git Bash
 ./deploy/deploy-lambda.sh ./api
 ```
-
-On Windows, from cmd or PowerShell (it prompts for the two Supabase values):
-
 ```
+powershell -ExecutionPolicy Bypass -File deploy\check-aws.ps1      REM Windows
 powershell -ExecutionPolicy Bypass -File deploy\deploy-lambda.ps1
 ```
 
-It bundles the Express app behind a Lambda handler, creates or updates the
-function, attaches a public Function URL, and prints it. Put that URL (plus
-`/api`) into Amplify as `VITE_API_URL` and redeploy the frontend.
-
-If Lambda is denied too, `deploy/render.yaml` deploys the same Express app to
-Render's free tier as a Blueprint.
+It bundles `api/handler.js` (the Express app wrapped with `serverless-http`),
+creates or updates the function, attaches a public Function URL, and prints it
+— talking to the Lambda API directly, never CloudFormation.
 
 `api/serverless.yml` is kept for `serverless-offline` local use and in case the
-org policy is ever lifted. It reads its secrets from the environment.
+org policy is lifted. It reads secrets from the environment.
 
 ## Known issues and incomplete areas
 
-- **The API is not yet deployed.** The CloudFormation denial blocked the
-  original Serverless route. `deploy/deploy-lambda.sh` is written and
-  syntax-checked but has not been run against the account, so the Function URL
-  above is still a placeholder. Until the API is deployed and `VITE_API_URL`
-  is set in Amplify, the deployed frontend shows a warning banner and empty
-  data pages.
+- **The API sleeps when idle.** Render's free tier spins a service down after
+  inactivity, so the first request after a quiet period takes roughly 50
+  seconds while it wakes. Pages will sit on "Loading..." until then. Opening
+  https://carcare-prototype-1.onrender.com/api/health a minute before a demo
+  wakes it.
 - **The login is simulated, not authenticated.** Choosing a demo user sends
   that user's id to the API; there is no password and no token. Authorization
-  is enforced server-side from real memberships, so a user cannot see another
-  garage's data, but anyone who knows a user id can act as that user. Real
-  Supabase Auth was not implemented.
-- **The previously committed Supabase service-role key must be treated as
-  compromised.** It was committed in plaintext in `api/serverless.yml` and in
+  is enforced server-side from real garage memberships, so one user cannot
+  read another's garage — but anyone who knows a user id can act as that user.
+  Real Supabase Auth was not implemented.
+- **The committed Supabase service-role key should be treated as
+  compromised.** It was committed in plaintext in `api/serverless.yml` and
   `api/.serverless/meta.json` while this repository was public. Both are
-  removed from the working tree, but **the key is still in git history** —
-  rotating it in the Supabase dashboard is the only real fix.
-- **No end-to-end test against Supabase has been run.** The schema and seed
-  were verified against a local PostgreSQL 16 instance, the API's routing and
-  authorization gates were verified by booting it locally, and the frontend
-  builds and lints clean — but the API's queries have not been exercised
-  against a live Supabase project. Run `tests/smoke.sh` after deploying; it
-  is designed to catch exactly what is unverified.
+  removed from the working tree, but **the key remains in git history**;
+  replacing it in the Supabase dashboard is the only real fix.
+- **`db/01_schema.sql` does not match the live database exactly.** The live
+  tables were created by hand in the Supabase dashboard before the committed
+  script was fixed, so the seeded rows differ from `db/02_seed.sql` (different
+  ids, and names such as Michael Reyes and Ana Torres rather than the file's).
+  Running the scripts into a fresh project reproduces an equivalent schema and
+  a working app, but not row-for-row identical data.
 - **Reminders and receipts are schema-only.** The `Reminder`,
-  `NotificationSubscription` and `Receipt` tables exist and are seeded, but no
+  `NotificationSubscription` and `Receipt` tables exist and hold rows, but no
   UI or delivery mechanism reads them.
-- **No pagination.** List endpoints cap at 200 rows. Fine for the demo data,
-  not for real volume.
+- **No pagination.** List endpoints cap at 200 rows — fine for demo data.
 - **Maintenance projection is approximate.** The "days at current use"
-  estimate uses the vehicle's `estimated_daily_miles` rather than observed
+  estimate uses each vehicle's `estimated_daily_miles` rather than observed
   usage between readings.
 - **`oxlint` reports 10 warnings**, all the `set-state-in-effect` rule on
-  standard data-fetching effects. No errors.
+  ordinary data-fetching effects. No errors.
 
 ## Repository layout
 
@@ -308,6 +336,7 @@ db/
   01_schema.sql        Tables, keys, constraints, indexes
   02_seed.sql          Demo data
   03_rls.sql           Enables row-level security
+  04_grants.sql        Grants service_role access (fixes SQLSTATE 42501)
 deploy/
   check-aws.sh         Probes which AWS actions the SCP allows
   deploy-lambda.sh     Deploys to Lambda without CloudFormation
