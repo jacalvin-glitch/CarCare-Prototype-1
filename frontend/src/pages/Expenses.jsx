@@ -60,7 +60,7 @@ function Expenses() {
       <h1 style={s.title}>Expenses</h1>
       <p style={s.lede}>
         Totals calculated from recorded service costs.
-        {isSignedIn ? ` Scoped to your garages as a ${role}.` : ' Showing the public demo data set.'}
+        {isSignedIn ? ` Scoped to your garages as ${s.withArticle(role)}.` : ' Showing the public demo data set.'}
       </p>
 
       {error && (

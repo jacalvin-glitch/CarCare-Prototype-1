@@ -51,7 +51,7 @@ function Vehicles() {
           <h1 style={s.title}>Vehicles</h1>
           <p style={s.lede}>
             {isSignedIn
-              ? `Showing vehicles in the garages ${user?.display_name} belongs to, as a ${role}.`
+              ? `Showing vehicles in the garages ${user?.display_name} belongs to, as ${s.withArticle(role)}.`
               : 'Showing the full public demo data set. Sign in as a demo user to see a single garage.'}
           </p>
         </div>

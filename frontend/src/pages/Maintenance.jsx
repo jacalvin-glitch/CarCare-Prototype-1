@@ -58,7 +58,7 @@ function Maintenance() {
           <p style={s.lede}>
             Upcoming and overdue work, projected from each vehicle&apos;s service
             history and latest odometer reading.
-            {isSignedIn ? ` Scoped to your garages as a ${role}.` : ' Showing the public demo data set.'}
+            {isSignedIn ? ` Scoped to your garages as ${s.withArticle(role)}.` : ' Showing the public demo data set.'}
           </p>
         </div>
         <Link to="/service" style={s.button}>Log a service</Link>

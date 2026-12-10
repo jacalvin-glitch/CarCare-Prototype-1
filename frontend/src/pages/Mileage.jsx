@@ -73,7 +73,7 @@ function Mileage() {
       <h1 style={s.title}>Mileage</h1>
       <p style={s.lede}>
         Odometer readings, newest first.
-        {isSignedIn ? ` Scoped to your garages as a ${role}.` : ' Showing the public demo data set.'}
+        {isSignedIn ? ` Scoped to your garages as ${s.withArticle(role)}.` : ' Showing the public demo data set.'}
       </p>
 
       {success && <div style={{ ...s.infoBox, background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534', marginTop: '1.25rem' }}>{success}</div>}

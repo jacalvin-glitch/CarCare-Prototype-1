@@ -4,12 +4,13 @@ A vehicle maintenance tracker. Owners register vehicles, owners and employees
 log odometer readings and completed service, and the app works out what
 maintenance is due next from that live history.
 
-- **Live app:** `<PASTE YOUR PERSISTENT AMPLIFY BRANCH URL HERE>`
+- **Live app:** https://preview-upjf--carcare-frontend.amplify.app
 - **API endpoint:** https://carcare-prototype-1.onrender.com/api
+  ([health check](https://carcare-prototype-1.onrender.com/api/health))
 
-> The API is deployed and serving live Supabase data — check it with
-> [`/api/health`](https://carcare-prototype-1.onrender.com/api/health). The
-> Amplify URL above still needs filling in.
+> Both tiers are deployed and serving live Supabase data. The app is viewable
+> without signing in. If a page sits on "Loading...", the API is waking from
+> its free-tier sleep — see [Known issues](#known-issues-and-incomplete-areas).
 
 ---
 
@@ -216,23 +217,42 @@ less.
 
 ## Deployment
 
-### Frontend — AWS Amplify
+### Frontend — AWS Amplify (Gen 3)
 
-Amplify builds from `main` on push (`frontend/amplify.jsonc`: `npm ci`,
-`npm run build`, output `dist`).
+Deployed with the Amplify Gen 3 CLI, from the `frontend` folder:
 
-1. Set `VITE_API_URL` to the deployed API URL under
-   **App settings → Environment variables**
-2. Redeploy — the value is baked in at build time, so a redeploy is required
-3. Add a rewrite under **App settings → Rewrites and redirects**, or deep links
-   break on refresh:
+```
+aws amplifygen3 deploy
+```
 
-   | Source | Target | Type |
-   |---|---|---|
-   | `/<*>` | `/index.html` | 200 (Rewrite) |
+The build runs in the cloud from the `deploy` block in
+`frontend/amplify.jsonc` (`npm ci`, `npm run build`, output `dist`), so the
+local `dist` folder is not what ships. `deploy` targets the `preview`
+environment by default; `--env production` deploys to the production
+environment, which has its own URL.
 
-   Without it, loading `/vehicles` directly returns Amplify's 404 instead of the
-   app, because client-side routing means no such file exists on disk.
+**Region matters here.** The app lives in **us-east-2**. The organization's
+service control policy denies Amplify API calls in **us-east-1**, so any
+command that targets us-east-1 fails with `AccessDeniedException` even though
+the same credentials work fine in us-east-2. The `jacalvin` AWS profile has
+us-east-2 configured; the `default` profile written by `serverless login aws`
+does not. If a deploy is denied, check the region before anything else.
+
+**Routing uses `HashRouter`, deliberately.** URLs look like `/#/vehicles`.
+A `BrowserRouter` SPA needs the host to rewrite unknown paths to
+`index.html`, otherwise loading `/vehicles` directly returns the host's 404 —
+which it did, before this change. That rewrite is configured in the Amplify
+console, and the same SCP blocks the Amplify API, so it could not be set from
+the CLI either. Hash routing removes the need for it: the server only ever
+serves `index.html`, so no route can 404. If the rewrite ever gets added
+(source `/<*>`, target `/index.html`, status 200), switching the import in
+`frontend/src/App.jsx` back to `BrowserRouter` is the only change needed.
+
+**The API URL is compiled in.** `frontend/src/config.js` uses `VITE_API_URL`
+when it is set, falls back to `localhost` when served from localhost, and
+otherwise uses the deployed API URL. The fallback exists because the SCP also
+blocks setting Amplify environment variables from the CLI. The URL is public;
+the Supabase credentials stay on the API server.
 
 ### API — Render
 
@@ -285,6 +305,10 @@ org policy is lifted. It reads secrets from the environment.
 
 ## Known issues and incomplete areas
 
+- **URLs contain a `#`.** Routes read `/#/vehicles` rather than `/vehicles`,
+  because the SPA rewrite rule cannot be configured on this account (see
+  [Deployment](#deployment)). Every route works, including refreshes and
+  pasted links; they are just not as tidy.
 - **The API sleeps when idle.** Render's free tier spins a service down after
   inactivity, so the first request after a quiet period takes roughly 50
   seconds while it wakes. Pages will sit on "Loading..." until then. Opening

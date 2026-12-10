@@ -106,7 +106,7 @@ function Service() {
           <p style={s.lede}>
             Completed work, newest first.
             {isSignedIn
-              ? ` Scoped to your garages as a ${role}.`
+              ? ` Scoped to your garages as ${s.withArticle(role)}.`
               : ' Showing the public demo data set. Sign in to log new work.'}
           </p>
         </div>

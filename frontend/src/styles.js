@@ -68,3 +68,11 @@ export const field = { marginBottom: '1rem' };
 export const formGrid = {
   display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0 1rem'
 };
+
+// "an employee", "an owner", "a guest" - pick the article from the word so the
+// role text does not read "as a employee".
+export function withArticle(word) {
+  if (!word) return word;
+  const article = /^[aeiou]/i.test(word) ? 'an' : 'a';
+  return `${article} ${word}`;
+}

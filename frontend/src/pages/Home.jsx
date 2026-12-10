@@ -44,7 +44,7 @@ function Home() {
         {isSignedIn
           ? (
             <>
-              Signed in as <strong>{user?.display_name}</strong> ({role}).
+              Signed in as <strong>{user?.display_name}</strong>, {s.withArticle(role)}.
               {garages.length > 0 && ` Garages: ${garages.map((g) => g.name).join(', ')}.`}
             </>
           )
