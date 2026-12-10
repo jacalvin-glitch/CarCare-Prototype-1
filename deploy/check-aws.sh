@@ -3,7 +3,15 @@
 # Finds out exactly which AWS actions your org's service control policies allow,
 # so you know which deploy path will work before you waste time on one that won't.
 
-PROFILE="${AWS_PROFILE:-jacalvin}"
+# Which named AWS profile actually works. `serverless login aws` writes to
+# "default"; a manually configured one is often named after the user.
+PROFILE="${AWS_PROFILE:-}"
+if [[ -z "$PROFILE" ]]; then
+  for p in default jacalvin; do
+    if aws --profile "$p" sts get-caller-identity >/dev/null 2>&1; then PROFILE="$p"; break; fi
+  done
+fi
+PROFILE="${PROFILE:-default}"
 REGION="${AWS_REGION:-us-east-1}"
 AWS="aws --profile $PROFILE --region $REGION"
 

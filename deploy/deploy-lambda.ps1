@@ -11,7 +11,17 @@
 
 $ErrorActionPreference = 'Stop'
 
-$Profile_  = if ($env:AWS_PROFILE) { $env:AWS_PROFILE } else { 'jacalvin' }
+# Which named AWS profile actually works. `serverless login aws` writes to
+# "default"; a manually configured one is often named after the user. Probe
+# both, and fall back to whatever the environment already provides.
+$Profile_ = $env:AWS_PROFILE
+if (-not $Profile_) {
+  foreach ($p in @('default','jacalvin')) {
+    aws --profile $p sts get-caller-identity *>$null
+    if ($LASTEXITCODE -eq 0) { $Profile_ = $p; break }
+  }
+}
+if (-not $Profile_) { $Profile_ = 'default' }
 $Region    = if ($env:AWS_REGION)  { $env:AWS_REGION }  else { 'us-east-1' }
 $FnName    = if ($env:FN)          { $env:FN }          else { 'carcare-api' }
 $RepoRoot  = Split-Path -Parent $PSScriptRoot

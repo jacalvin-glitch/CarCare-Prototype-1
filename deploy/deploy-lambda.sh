@@ -15,7 +15,15 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API_DIR="${1:-$REPO_ROOT/api}"
-PROFILE="${AWS_PROFILE:-jacalvin}"
+# Which named AWS profile actually works. `serverless login aws` writes to
+# "default"; a manually configured one is often named after the user.
+PROFILE="${AWS_PROFILE:-}"
+if [[ -z "$PROFILE" ]]; then
+  for p in default jacalvin; do
+    if aws --profile "$p" sts get-caller-identity >/dev/null 2>&1; then PROFILE="$p"; break; fi
+  done
+fi
+PROFILE="${PROFILE:-default}"
 REGION="${AWS_REGION:-us-east-1}"
 FN="${FN:-carcare-api}"
 AWS="aws --profile $PROFILE --region $REGION"
