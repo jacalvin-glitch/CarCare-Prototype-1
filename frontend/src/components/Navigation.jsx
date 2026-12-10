@@ -7,19 +7,13 @@ function Navigation() {
         <h1 style={logoStyle}>CarCare</h1>
         <ul style={menuStyle}>
           <li style={menuItemStyle}>
-            <Link to="/" style={linkStyle}>Home</Link>
-          </li>
-          <li style={menuItemStyle}>
             <Link to="/vehicles" style={linkStyle}>Vehicles</Link>
           </li>
           <li style={menuItemStyle}>
             <Link to="/mileage" style={linkStyle}>Mileage</Link>
           </li>
           <li style={menuItemStyle}>
-            <Link to="/maintenance" style={linkStyle}>Maintenance</Link>
-          </li>
-          <li style={menuItemStyle}>
-            <Link to="/service" style={linkStyle}>Service</Link>
+            <Link to="/maintenance" style={linkStyle}>Maintenance & Service</Link>
           </li>
           <li style={menuItemStyle}>
             <Link to="/shops" style={linkStyle}>Shops</Link>

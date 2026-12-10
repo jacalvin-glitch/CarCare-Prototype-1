@@ -10,6 +10,7 @@ function AddVehicle() {
     make: '',
     model: '',
     model_year: '',
+    current_mileage: '',
     vin: '',
     license_plate: '',
     usage_type: 'personal',
@@ -40,8 +41,25 @@ function AddVehicle() {
       newErrors.display_label = 'Display label is required';
     }
 
-    if (formData.model_year && (formData.model_year < 1900 || formData.model_year > new Date().getFullYear() + 1)) {
+    // Level 3: Make, model, year, and current mileage are now required
+    if (!formData.make.trim()) {
+      newErrors.make = 'Make is required';
+    }
+
+    if (!formData.model.trim()) {
+      newErrors.model = 'Model is required';
+    }
+
+    if (!formData.model_year) {
+      newErrors.model_year = 'Year is required';
+    } else if (formData.model_year < 1900 || formData.model_year > new Date().getFullYear() + 1) {
       newErrors.model_year = 'Please enter a valid year';
+    }
+
+    if (!formData.current_mileage) {
+      newErrors.current_mileage = 'Current odometer mileage is required';
+    } else if (formData.current_mileage < 0) {
+      newErrors.current_mileage = 'Mileage cannot be negative';
     }
 
     if (formData.estimated_daily_miles && formData.estimated_daily_miles < 0) {
@@ -134,7 +152,7 @@ function AddVehicle() {
 
         <div style={formRowStyle}>
           <div style={formGroupStyle}>
-            <label style={labelStyle}>Year</label>
+            <label style={labelStyle}>Year <span style={requiredStyle}>*</span></label>
             <input
               type="number"
               name="model_year"
@@ -149,7 +167,22 @@ function AddVehicle() {
           </div>
 
           <div style={formGroupStyle}>
-            <label style={labelStyle}>VIN</label>
+            <label style={labelStyle}>Current Odometer Mileage <span style={requiredStyle}>*</span></label>
+            <input
+              type="number"
+              name="current_mileage"
+              value={formData.current_mileage}
+              onChange={handleChange}
+              style={inputStyle}
+              placeholder="e.g., 45000"
+              min="0"
+              step="1"
+            />
+            {errors.current_mileage && <span style={errorStyle}>{errors.current_mileage}</span>}
+          </div>
+
+          <div style={formGroupStyle}>
+            <label style={labelStyle}>VIN (optional)</label>
             <input
               type="text"
               name="vin"

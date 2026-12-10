@@ -1,0 +1,94 @@
+{
+  "C:\\Users\\vicki\\carcare-app\\api\\serverless.yml": {
+    "versionFramework": "4.48.0",
+    "servicePath": "C:\\Users\\vicki\\carcare-app\\api\\serverless.yml",
+    "serviceConfigFileName": "serverless.yml",
+    "service": {
+      "org": "jacalvin",
+      "app": "carcare-app",
+      "service": "carcare-api",
+      "provider": {
+        "name": "aws",
+        "runtime": "nodejs20.x",
+        "region": "us-east-1",
+        "environment": {
+          "SUPABASE_URL": "https://krkrgyfsntdhyeqfduwo.supabase.co",
+          "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA"
+        },
+        "stage": "dev",
+        "versionFunctions": true
+      },
+      "params": {
+        "default": {
+          "SUPABASE_URL": "https://krkrgyfsntdhyeqfduwo.supabase.co",
+          "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA"
+        }
+      },
+      "functions": {
+        "api": {
+          "handler": "handler.handler",
+          "events": [
+            {
+              "httpApi": {
+                "path": "/{proxy+}",
+                "method": "ANY"
+              }
+            }
+          ],
+          "name": "carcare-api-dev-api"
+        }
+      },
+      "plugins": [
+        "serverless-offline"
+      ],
+      "custom": {
+        "serverless-offline": {
+          "httpPort": 3000
+        }
+      }
+    },
+    "provider": {
+      "name": "aws",
+      "runtime": "nodejs20.x",
+      "region": "us-east-1",
+      "environment": {
+        "SUPABASE_URL": "https://krkrgyfsntdhyeqfduwo.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA"
+      },
+      "stage": "dev",
+      "versionFunctions": true
+    },
+    "dashboard": {
+      "isEnabledForService": true,
+      "requiredAuthentication": false,
+      "orgFeaturesInUse": {
+        "providers": false,
+        "monitoring": false
+      },
+      "orgObservabilityIntegrations": null,
+      "serviceAppId": "Lb9TSLH1797WYS2rt2",
+      "serviceProvider": null,
+      "instanceParameters": null
+    },
+    "error": {
+      "message": "User: arn:aws:sts::516096642218:assumed-role/AccountFullAccessRole/a4b814f8-f031-701d-4c33-f760fafc22a4 is not authorized to perform: cloudformation:DescribeStackResource on resource: arn:aws:cloudformation:us-east-1:516096642218:stack/carcare-api-dev/* with an explicit deny in a service control policy: arn:aws:organizations::973312815400:policy/o-9r0b07kl2f/service_control_policy/p-ebpubg32",
+      "stack": "ServerlessError2: User: arn:aws:sts::516096642218:assumed-role/AccountFullAccessRole/a4b814f8-f031-701d-4c33-f760fafc22a4 is not authorized to perform: cloudformation:DescribeStackResource on resource: arn:aws:cloudformation:us-east-1:516096642218:stack/carcare-api-dev/* with an explicit deny in a service control policy: arn:aws:organizations::973312815400:policy/o-9r0b07kl2f/service_control_policy/p-ebpubg32\n    at file:///C:/Users/vicki/.serverless/releases/4.48.0/package/dist/sf-core.js:3462:36\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async persistentRequest (file:///C:/Users/vicki/.serverless/releases/4.48.0/package/dist/sf-core.js:3461:1893)",
+      "code": "AWS_CLOUD_FORMATION_DESCRIBE_STACK_RESOURCE_ACCESS_DENIED"
+    },
+    "serviceRawFile": "org: jacalvin\r\napp: carcare-app\r\nservice: carcare-api\r\n\r\nprovider:\r\n  name: aws\r\n  runtime: nodejs20.x\r\n  region: us-east-1\r\n  environment:\r\n    SUPABASE_URL: ${param:SUPABASE_URL}\r\n    SUPABASE_SERVICE_ROLE_KEY: ${param:SUPABASE_SERVICE_ROLE_KEY}\r\n\r\nparams:\r\n  default:\r\n    SUPABASE_URL: \"https://krkrgyfsntdhyeqfduwo.supabase.co\"\r\n    SUPABASE_SERVICE_ROLE_KEY: \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA\"\r\n\r\nfunctions:\r\n  api:\r\n    handler: handler.handler\r\n    events:\r\n      - httpApi:\r\n          path: /{proxy+}\r\n          method: ANY\r\n\r\nplugins:\r\n  - serverless-offline\r\n\r\ncustom:\r\n  serverless-offline:\r\n    httpPort: 3000\r\n",
+    "command": [
+      "deploy"
+    ],
+    "options": {},
+    "orgId": "d6857a08-94c7-4210-83b0-0d7eb1adaf9d",
+    "orgName": "jacalvin",
+    "userId": "CgS0NG0WQz2lq2pX9M",
+    "userName": "jacalvin",
+    "serviceProviderAwsAccountId": "516096642218",
+    "serviceProviderAwsCfStackId": null,
+    "serviceProviderAwsCfStackCreated": null,
+    "serviceProviderAwsCfStackUpdated": null,
+    "serviceProviderAwsCfStackStatus": null,
+    "serviceProviderAwsCfStackOutputs": null
+  }
+}

@@ -1,0 +1,31 @@
+org: jacalvin
+app: carcare-app
+service: carcare-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  environment:
+    SUPABASE_URL: ${param:SUPABASE_URL}
+    SUPABASE_SERVICE_ROLE_KEY: ${param:SUPABASE_SERVICE_ROLE_KEY}
+
+params:
+  default:
+    SUPABASE_URL: "https://krkrgyfsntdhyeqfduwo.supabase.co"
+    SUPABASE_SERVICE_ROLE_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtya3JneWZzbnRkaHllcWZkdXdvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjI2MDg2MiwiZXhwIjoyMTExODM2ODYyfQ.F9JP2Wi3lgRYHS_G--a_E8DfbHeG4AKoe7U0kn4FPuA"
+
+functions:
+  api:
+    handler: handler.handler
+    events:
+      - httpApi:
+          path: /{proxy+}
+          method: ANY
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 3000
