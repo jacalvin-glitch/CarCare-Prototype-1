@@ -223,7 +223,10 @@ Framework depends on, so `serverless deploy` cannot work here. `deploy/` works
 around it by calling the Lambda API directly:
 
 ```bash
-./deploy/check-aws.sh          # which AWS actions the SCP actually allows
+./deploy/check-aws.sh          # macOS, Linux, Git Bash
+```
+```
+powershell -ExecutionPolicy Bypass -File deploy\check-aws.ps1    REM Windows cmd / PowerShell
 ```
 
 If CloudFormation is denied but Lambda is allowed, deploy with:
@@ -232,6 +235,12 @@ If CloudFormation is denied but Lambda is allowed, deploy with:
 export SUPABASE_URL=https://your-project.supabase.co
 export SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 ./deploy/deploy-lambda.sh ./api
+```
+
+On Windows, from cmd or PowerShell (it prompts for the two Supabase values):
+
+```
+powershell -ExecutionPolicy Bypass -File deploy\deploy-lambda.ps1
 ```
 
 It bundles the Express app behind a Lambda handler, creates or updates the
