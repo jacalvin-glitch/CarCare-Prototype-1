@@ -5,7 +5,7 @@ log odometer readings and completed service, and the app works out what
 maintenance is due next from that live history.
 
 - **Live app:** https://preview-upjf--carcare-frontend.amplify.app
-- **API endpoint:** https://carcare-prototype-1.onrender.com/api
+- **API:** https://carcare-prototype-1.onrender.com — lists every endpoint
   ([health check](https://carcare-prototype-1.onrender.com/api/health))
 
 > Both tiers are deployed and serving live Supabase data. The app is viewable

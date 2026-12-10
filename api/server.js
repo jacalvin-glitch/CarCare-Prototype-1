@@ -47,8 +47,10 @@ app.use('/api/service', require('./routes/service'));
 app.use('/api/maintenance', require('./routes/maintenance'));
 app.use('/api/shops', require('./routes/shops'));
 
-// Lambda Function URLs serve the root path, so make it useful for testing.
-app.get('/', (req, res) => {
+// Both the root and the /api base are served, so either is useful to open in
+// a browser. /api is the base path the frontend calls; without this it 404s,
+// which looks broken to anyone who clicks it.
+function apiIndex(req, res) {
   res.json({
     service: 'carcare-api',
     endpoints: [
@@ -70,7 +72,10 @@ app.get('/', (req, res) => {
     ],
     note: 'Send X-User-Id with a demo user_id to see role-scoped data.'
   });
-});
+}
+
+app.get('/', apiIndex);
+app.get('/api', apiIndex);
 
 app.use((req, res) => {
   res.status(404).json({ error: `No such route: ${req.method} ${req.path}` });
