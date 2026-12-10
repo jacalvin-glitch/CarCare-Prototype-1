@@ -22,9 +22,9 @@ function ApiBanner() {
   if (state === 'checking' || state === 'ok') return null;
 
   const message = state === 'unreachable'
-    ? (API_URL_CONFIGURED
-        ? `The API at ${API_BASE_URL} is not responding. Pages that need live data will be empty.`
-        : `VITE_API_URL was not set when this build was made, so the app is trying to reach ${API_BASE_URL}. Set it in the Amplify console under App settings > Environment variables, then redeploy.`)
+    ? `The API at ${API_BASE_URL} is not responding. On the free hosting tier it `
+      + `sleeps after inactivity and takes about 50 seconds to wake - reload shortly. `
+      + (API_URL_CONFIGURED ? '' : '(Using the built-in default API URL; VITE_API_URL was not set at build time.)')
     : 'The API is running but has no Supabase credentials, so it cannot read the database.';
 
   return (
